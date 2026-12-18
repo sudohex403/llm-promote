@@ -4,6 +4,50 @@ A lightweight, policy-driven release readiness check for AI-powered HTTP applica
 
 **One Python package, one YAML policy, one release decision.** The runtime uses PyYAML and Python's standard library: no mandatory model SDK, dashboard, database, service agent, or paid evaluator.
 
+## Architecture
+
+llm-promote operates as a pre-release validation layer within existing
+CI/CD pipelines. It evaluates a staged AI application against declarative
+release policies, baseline metrics, external evaluation evidence, and
+optional resilience checks before allowing promotion.
+
+```mermaid
+flowchart TD
+    A[CI/CD Pipeline] --> B[Staging Candidate]
+    B --> C[llm-promote]
+    P[Release Policy YAML] --> C
+    Q[Optional Qualification Suite] --> C
+    E[External Eval Evidence] --> C
+    R[Approved Baseline] --> C
+
+    C <-->|HTTP Requests and Responses| D[Staged AI Application]
+    D <--> F[LLM or Agent Backend]
+
+    subgraph Release Gates
+        G[Quality]
+        H[Latency and Errors]
+        I[Cost and Regression]
+        J[Optional Resilience]
+    end
+
+    C --> G
+    C --> H
+    C --> I
+    C --> J
+
+    G --> K{Release Decision}
+    H --> K
+    I --> K
+    J --> K
+
+    K --> L[JSON and Markdown Reports]
+    K -->|Pass| M[Allow Promotion]
+    K -->|Fail or Error| N[Block Promotion]
+
+    style C fill:#2563eb,color:#fff
+    style M fill:#15803d,color:#fff
+    style N fill:#dc2626,color:#fff
+```
 ## Quick start without API keys
 
 Requires Python 3.10+. This distribution is source-installable; public PyPI and GitHub Marketplace publication have not yet been completed.
