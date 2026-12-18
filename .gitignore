@@ -1,0 +1,39 @@
+# Python cache and build artifacts
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+
+# Testing artifacts
+.pytest_cache/
+.coverage
+.wheel-check/
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Generated reports
+gate-report.md
+gate-report.json
+out.json
+trace.jsonl
+release-report/
+baseline-report/
+candidate-report/
+synthetic-benchmark.json
+wheel-benchmark.json
+qualification-report.json
+qualification-pass.json
+qualification-block.json
+
+# Preserve reproducible benchmark results
+!benchmarks/qualification-pass.json
+!benchmarks/qualification-block.json

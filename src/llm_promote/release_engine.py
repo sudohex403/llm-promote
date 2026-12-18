@@ -1,0 +1,302 @@
+"""Strict, redacted candidate evaluation; preserves the original gate module."""
+from __future__ import annotations
+
+import concurrent.futures
+from collections import Counter
+import hashlib
+import http.client
+import math
+import time
+import uuid
+from pathlib import Path
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+from .release_evidence import evaluate_external
+from .release_http import request_bytes, run_sample
+from .release_policy import (PolicyError, boolean, digest, headers_from_env, identifier, json_load,
+                             mapping, number, preflight, read_bytes, text, workload_digest)
+
+
+def percentile(values, pct):
+    ordered = sorted(values)
+    if not ordered:
+        return None
+    return ordered[math.ceil(len(ordered) * pct / 100) - 1]
+
+
+def metrics(samples):
+    n = len(samples)
+    if not n:
+        raise PolicyError("No execution samples")
+    costs = [s["cost_usd"] for s in samples]
+    measured = sum(c is not None for c in costs)
+    return {"samples": n, "passed": sum(s["passed"] for s in samples),
+            "errors": sum(s["error"] for s in samples),
+            "pass_rate": sum(s["passed"] for s in samples) / n,
+            "error_rate": sum(s["error"] for s in samples) / n,
+            # Include failed/timeout attempts; unlike legacy, no success-only tail.
+            "p50_ms": percentile([s["latency_ms"] for s in samples], 50),
+            "p95_ms": percentile([s["latency_ms"] for s in samples], 95) if n >= 20 else None,
+            "p99_ms": percentile([s["latency_ms"] for s in samples], 99) if n >= 100 else None,
+            "cost_samples": measured,
+            "cost_sources": dict(Counter(s["cost_source"] for s in samples)),
+            "cost_per_1k_usd": 1000 * sum(costs) / n if measured == n else None,
+            "attempts": sum(s["attempts"] for s in samples)}
+
+
+def per_case(samples):
+    groups = {}
+    for s in samples:
+        groups.setdefault(s["case_id"], []).append(s)
+    return {k: sum(s["passed"] for s in group) / len(group) for k, group in groups.items()}
+
+
+def _gate(name, passed, detail):
+    return {"name": name, "passed": bool(passed), "detail": detail}
+
+
+def _limit(name, value, limit, lower=False):
+    return _gate(name, value is not None and ((value >= limit if lower else value <= limit)
+                            or math.isclose(value, limit, rel_tol=1e-12, abs_tol=1e-12)),
+                 "measurement unavailable" if value is None else
+                 f"{value:.6g} {'>=' if lower else '<='} {limit:.6g} required")
+
+
+def absolute_gates(p, samples):
+    m = metrics(samples)
+    t = p["thresholds"]
+    gates = [_limit("quality", m["pass_rate"], t["min_pass_rate"], lower=True),
+             _limit("error_rate", m["error_rate"], t["max_error_rate"])]
+    critical = {c["id"] for c in p["cases"] if c["critical"]}
+    failed = sorted({s["case_id"] for s in samples if s["case_id"] in critical and not s["passed"]})
+    gates.append(_gate("critical_cases", not failed, "All critical samples passed" if not failed else
+                       "Failed critical cases: " + ", ".join(failed)))
+    for conf, metric, name in [("max_p95_ms", "p95_ms", "p95_latency"),
+                                ("max_p99_ms", "p99_ms", "p99_latency"),
+                                ("max_cost_per_1k_usd", "cost_per_1k_usd", "inference_cost")]:
+        if conf in t:
+            gates.append(_limit(name, m[metric], t[conf]))
+    return gates
+
+
+def _sample_keys(p):
+    return {(c["id"], i) for c in p["cases"] for i in range(p["sampling"]["runs_per_case"])}
+
+
+def _check_baseline_samples(samples, p):
+    if not isinstance(samples, list) or len(samples) != len(_sample_keys(p)):
+        raise PolicyError("Baseline does not have an identical sample set")
+    keys = set()
+    for s in samples:
+        mapping(s, "baseline sample", required={"case_id", "run", "passed", "error", "latency_ms",
+                                                "cost_usd", "attempts", "cost_source"})
+        key = (identifier(s["case_id"], "baseline case"), number(s["run"], "sample run", 0, 999, True))
+        if key in keys:
+            raise PolicyError("Duplicate baseline sample")
+        keys.add(key)
+        boolean(s["passed"], "baseline passed")
+        boolean(s["error"], "baseline error")
+        if s["passed"] and s["error"]:
+            raise PolicyError("Invalid baseline sample: passed and errored")
+        number(s["latency_ms"], "sample latency")
+        number(s["attempts"], "sample attempts", 1, 4, True)
+        if s["cost_usd"] is not None:
+            number(s["cost_usd"], "sample cost")
+            if s["attempts"] != 1 or s["error"]:
+                raise PolicyError("Invalid baseline: unknown retry or failed attempt cost")
+            if s["cost_source"] not in {"reported", "estimated_from_reported_tokens"}:
+                raise PolicyError("Invalid baseline cost source")
+    if keys != _sample_keys(p):
+        raise PolicyError("Baseline sample identities differ from candidate")
+    return samples
+
+
+def validated_baseline(path, p, revision, expected_sha=None, expected_revision=None):
+    raw = read_bytes(path)
+    actual_sha = hashlib.sha256(raw).hexdigest()
+    if expected_sha and expected_sha != actual_sha:
+        raise PolicyError("Baseline SHA-256 does not match trusted pin")
+    b = json_load(raw)
+    mapping(b, "baseline", required={"schema_version", "service", "environment", "revision",
+                                     "workload_sha256", "role", "status", "gates", "samples",
+                                     "integrity_sha256", "mode", "policy_sha256", "contract_sha256"})
+    if type(b["schema_version"]) is not int or b["schema_version"] != 1 or b["mode"] != "live_http":
+        raise PolicyError("Baseline schema/mode incompatible")
+    if b["integrity_sha256"] != digest({k: v for k, v in b.items() if k != "integrity_sha256"}):
+        raise PolicyError("Baseline integrity check failed")
+    if b["role"] not in ("baseline", "candidate") or b["status"] != "PASS":
+        raise PolicyError("Baseline must be a previously passing live HTTP report")
+    if b["workload_sha256"] != workload_digest(p) or b["service"] != p["service"] or b["environment"] != p["environment"]:
+        raise PolicyError("Baseline workload/service/environment does not match candidate")
+    if b["contract_sha256"] != contract_digest(p):
+        raise PolicyError("Baseline release contract differs; capture a new trusted baseline")
+    if "qualification" in p:
+        q = b.get("qualification")
+        if (not isinstance(q, dict) or q.get("status") != "PASS"
+                or q.get("suite_sha256") != p["qualification"]["suite_sha256"]
+                or q.get("contract_sha256") != contract_digest(p)):
+            raise PolicyError("Baseline missing passing qualification for the pinned contract")
+    old_revision = identifier(b["revision"], "baseline revision")
+    if old_revision == revision or (expected_revision and old_revision != expected_revision):
+        raise PolicyError("Baseline revision does not match expected prior candidate")
+    gates = b["gates"]
+    if not isinstance(gates, list) or not gates or any(not isinstance(g, dict) or g.get("passed") is not True for g in gates):
+        raise PolicyError("Baseline missing passing gate evidence")
+    expected_names = {g["name"] for g in absolute_gates(p, _check_baseline_samples(b["samples"], p))}
+    expected_names |= {"external_quality"} if "external_eval" in p else set()
+    expected_names |= {"resilience:" + d["id"] for d in p["resilience"]}
+    names = [text(g.get("name"), "baseline gate name", 1024) for g in gates]
+    if len(set(names)) != len(names) or not expected_names <= set(names):
+        raise PolicyError("Baseline required gate evidence is missing")
+    if not all(g["passed"] for g in absolute_gates(p, b["samples"])):
+        raise PolicyError("Baseline no longer satisfies the absolute thresholds")
+    return b, actual_sha
+
+
+def contract_digest(p):
+    return digest({"workload_sha256": workload_digest(p), "thresholds": p["thresholds"], "comparison": p["comparison"]})
+
+
+def relative_gates(p, samples, base):
+    old = metrics(base["samples"])
+    new = metrics(samples)
+    gates = []
+    comparison = p["comparison"]
+    for key, metric in (("max_p95_increase_pct", "p95_ms"), ("max_p99_increase_pct", "p99_ms"),
+                        ("max_cost_increase_pct", "cost_per_1k_usd"), ("max_attempts_increase_pct", "attempts")):
+        if key not in comparison:
+            continue
+        a, b = old[metric], new[metric]
+        name = "baseline:" + metric
+        if a is None or b is None:
+            gates.append(_gate(name, False, "Comparable measurement unavailable"))
+        elif a == 0:
+            gates.append(_gate(name, b == 0, "Zero baseline: any positive increase blocks"))
+        else:
+            gates.append(_limit(name, 100 * (b - a) / a, comparison[key]))
+    if "max_pass_rate_drop_pp" in comparison:
+        gates.append(_limit("baseline:pass_rate_drop_pp", 100 * (old["pass_rate"] - new["pass_rate"]),
+                            comparison["max_pass_rate_drop_pp"]))
+    if "max_error_rate_increase_pp" in comparison:
+        gates.append(_limit("baseline:error_rate_increase_pp", 100 * (new["error_rate"] - old["error_rate"]),
+                            comparison["max_error_rate_increase_pp"]))
+    if "max_case_drop_pp" in comparison:
+        old_cases, new_cases = per_case(base["samples"]), per_case(samples)
+        for k, a in sorted(old_cases.items()):
+            gates.append(_limit("baseline:case:" + k, 100 * (a - new_cases[k]), comparison["max_case_drop_pp"]))
+    return gates
+
+
+def verify_drill(drill, s, nonce, evidence):
+    detail = []
+    if not s["passed"]:
+        detail.append("application response or assertions failed")
+    if s["latency_ms"] > drill["max_latency_ms"]:
+        detail.append("drill latency exceeded limit")
+    if "max_cost_per_1k_usd" in drill:
+        if s["cost_usd"] is None:
+            detail.append("drill cost measurement unavailable")
+        elif not _limit("drill_cost", s["cost_usd"] * 1000, drill["max_cost_per_1k_usd"])["passed"]:
+            detail.append("drill cost limit exceeded")
+    try:
+        obj = evidence
+        if not isinstance(obj, dict) or type(obj.get("schema_version")) is not int or obj["schema_version"] != 1 or obj.get("nonce") != nonce or obj.get("fault") != drill["fault"]:
+            raise PolicyError("correlation or scenario mismatch")
+        events = obj.get("events")
+        if (not isinstance(events, list) or len(events) > 128 or
+                any(e not in ("primary_fault", "fallback_attempt", "fallback_success") for e in events)):
+            raise PolicyError("invalid evidence events")
+        # There must be an observed fallback initiation AND a success after a
+        # fault. Application self-reported recovery never substitutes for this.
+        if "primary_fault" not in events:
+            detail.append("independent primary fault not observed")
+        else:
+            after = events[events.index("primary_fault") + 1:]
+            if "fallback_attempt" not in after or "fallback_success" not in after[after.index("fallback_attempt") + 1:]:
+                detail.append("successful fallback after fault not observed")
+    except (PolicyError, ValueError):
+        detail.append("independent evidence missing or invalid")
+    gate = _gate("resilience:" + drill["id"], not detail,
+                 "; ".join(detail) if detail else "correlated primary fault and subsequent fallback success observed")
+    return gate
+
+
+def run_drill(p, drill):
+    case = next(c for c in p["cases"] if c["id"] == drill["case_id"])
+    nonce = str(uuid.uuid4())
+    s = run_sample(p["target"], case, 0, nonce=nonce, override_url=drill.get("url"), no_retries=True)
+    try:
+        u = urlsplit(drill["evidence_url"])
+        if any(k == "nonce" for k, _ in parse_qsl(u.query)):
+            raise PolicyError("Evidence URL must not predefine nonce")
+        query = urlencode(parse_qsl(u.query, keep_blank_values=True) + [("nonce", nonce)])
+        address = urlunsplit((u.scheme, u.netloc, u.path, query, ""))
+        status, data, _ = request_bytes(address, "GET", headers=headers_from_env(drill["headers_env"]), timeout=5)
+        if status != 200:
+            raise PolicyError("evidence unavailable")
+        obj = json_load(data)
+    except (OSError, PolicyError, ValueError, http.client.HTTPException):
+        obj = None
+    gate = verify_drill(drill, s, nonce, obj)
+    return gate, {**s, "drill_id": drill["id"], "nonce": nonce}
+
+
+def check_release(p, revision, *, baseline_path=None, baseline_sha=None, baseline_revision=None,
+                  capture_baseline=False, external=None, challenge_suite=None):
+    identifier(revision, "revision")
+    qualification = None
+    if "qualification" in p:
+        if not challenge_suite:
+            raise PolicyError("Pinned policy qualification requires --challenge-suite")
+        from .release_qualification import qualify_policy
+        qualification = qualify_policy(p, challenge_suite)
+        if qualification["status"] != "PASS":
+            raise PolicyError("Policy qualification BLOCKED before live HTTP; run qualify for the diagnostic report")
+    elif challenge_suite:
+        raise PolicyError("Pin qualification.suite_sha256 in policy before using --challenge-suite")
+    scheduled = preflight(p)
+    if capture_baseline and (baseline_path or baseline_sha or baseline_revision):
+        raise PolicyError("Baseline capture cannot compare an earlier baseline")
+    if not capture_baseline and p["comparison"] and not baseline_path:
+        raise PolicyError("Comparison thresholds require --baseline (or explicit --capture-baseline)")
+    if baseline_path and not p["comparison"]:
+        raise PolicyError("Baseline supplied, but no comparison thresholds configured")
+    if not baseline_path and (baseline_sha or baseline_revision):
+        raise PolicyError("Baseline pins require --baseline")
+    external_gate = None
+    if "external_eval" in p:
+        if external is None:
+            raise PolicyError("Policy requires external evaluation evidence")
+        external_gate = evaluate_external(external, p, revision)
+    elif external is not None:
+        raise PolicyError("External evidence supplied but not configured in policy")
+    base, base_sha = (validated_baseline(baseline_path, p, revision, baseline_sha, baseline_revision)
+                      if baseline_path else (None, None))
+    tasks = [(c, i) for c in p["cases"] for i in range(p["sampling"]["runs_per_case"])]
+    started = time.time()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=p["sampling"]["concurrency"]) as pool:
+        futures = [pool.submit(run_sample, p["target"], c, i) for c, i in tasks]
+        samples = [f.result() for f in futures]
+    gates = absolute_gates(p, samples)
+    if external_gate is not None:
+        gates.append(external_gate)
+    if base is not None:
+        gates.extend(relative_gates(p, samples, base))
+    drill_results = []
+    for d in p["resilience"]:
+        g, trace = run_drill(p, d)
+        gates.append(g)
+        drill_results.append(trace)
+    result = {"schema_version": 1, "mode": "live_http", "service": p["service"],
+              "environment": p["environment"], "revision": revision, "role": "baseline" if capture_baseline else "candidate",
+              "workload_sha256": workload_digest(p), "policy_sha256": digest(p), "contract_sha256": contract_digest(p),
+              "created_epoch": started, "duration_s": time.time() - started,
+              "planned_samples": scheduled, "metrics": metrics(samples),
+              "case_pass_rates": per_case(samples), "samples": samples, "gates": gates,
+              "drills": drill_results, "baseline_revision": base["revision"] if base else None,
+              "baseline_file_sha256": base_sha,
+              "status": "PASS" if all(g["passed"] for g in gates) else "BLOCK"}
+    if qualification is not None:
+        result["qualification"] = qualification
+    result["integrity_sha256"] = digest(result)
+    return result

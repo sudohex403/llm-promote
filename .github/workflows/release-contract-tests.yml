@@ -1,0 +1,53 @@
+name: Release Contract Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  local-synthetic-validation:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install from source
+        run: python -m pip install -e ".[dev]"
+      - name: Full legacy and release contract tests
+        run: pytest -v
+      - name: Local synthetic benchmark
+        run: llm-promote release-benchmark --out synthetic-benchmark.json
+      - name: Qualified policy accepts strong and rejects weak controls
+        shell: bash
+        run: |
+          llm-promote qualify --config examples/qualification-policy.yaml --suite examples/qualification-challenges.json --out qualification-pass.json
+          rc=0
+          llm-promote qualify --config examples/qualification-weak-policy.yaml --suite examples/qualification-challenges.json --out qualification-block.json || rc=$?
+          test "$rc" -eq 1
+      - name: Build distribution
+        run: python -m build
+      - name: Install and test wheel in a clean environment
+        shell: bash
+        run: |
+          python -m venv .wheel-check
+          .wheel-check/bin/python -m pip install dist/*.whl
+          .wheel-check/bin/llm-promote --version
+          .wheel-check/bin/llm-promote demo
+          .wheel-check/bin/llm-promote release-benchmark --out wheel-benchmark.json
+      - name: Retain synthetic benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-synthetic-benchmark-${{ matrix.python }}
+          path: |
+            synthetic-benchmark.json
+            wheel-benchmark.json
+            qualification-pass.json
+            qualification-block.json
+          if-no-files-found: ignore

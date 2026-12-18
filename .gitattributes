@@ -1,0 +1,2 @@
+# Exact file bytes are pinned in the example policy; retain LF on checkout.
+examples/qualification-challenges.json text eol=lf

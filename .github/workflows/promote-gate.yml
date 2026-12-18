@@ -1,0 +1,27 @@
+name: AI Promotion Gate
+
+on:
+  pull_request:
+    branches: [main]
+
+jobs:
+  slo-gate:
+    # Enable only after trusted staging endpoints and credentials are configured.
+    if: vars.LLMP_LEGACY_STAGING_READY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install llm-promote
+        run: pip install -e .
+      - name: Evaluate staging deployment SLO gate
+        env:
+          PRIMARY_LLM_API_KEY: ${{ secrets.PRIMARY_LLM_API_KEY }}
+          APP_FAILOVER_API_KEY: ${{ secrets.APP_FAILOVER_API_KEY }}
+          FALLBACK_LLM_API_KEY: ${{ secrets.FALLBACK_LLM_API_KEY }}
+        run: llm-promote check --config ai-slo.yaml --env staging --runs 2 --markdown-out gate-report.md --json-out gate-report.json --trace-out trace.jsonl
+      - name: Append report to job summary
+        if: always()
+        run: cat gate-report.md >> "$GITHUB_STEP_SUMMARY"

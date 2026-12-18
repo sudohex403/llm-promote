@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "llm-promote"
+version = "0.11.0"
+description = "CLI-first SRE release, SLO, cost, regression, and independently verified failover gate for AI apps"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+dependencies = [
+    "pyyaml>=6.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0",
+    "build>=1.0",
+]
+
+[project.scripts]
+llm-promote = "llm_promote.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/llm_promote"]

@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "controls": {
+    "cases": {
+      "returns": {
+        "status_code": 200,
+        "latency_ms": 100,
+        "response": {
+          "answer": "30 days",
+          "cost_usd": 0.001
+        }
+      }
+    },
+    "drills": {
+      "throttle": {
+        "status_code": 200,
+        "latency_ms": 100,
+        "response": {
+          "answer": "30 days",
+          "cost_usd": 0.001
+        },
+        "evidence": {
+          "schema_version": 1,
+          "nonce": "MATCH",
+          "fault": "rate_limit",
+          "events": [
+            "primary_fault",
+            "fallback_attempt",
+            "fallback_success"
+          ]
+        }
+      }
+    },
+    "external_tests": [
+      {
+        "id": "grounding",
+        "passed": true
+      }
+    ]
+  },
+  "challenges": [
+    {
+      "id": "misleading-answer-with-expected-keyword",
+      "expect_block": [
+        "quality",
+        "critical_cases",
+        "baseline:pass_rate_drop_pp",
+        "baseline:case:returns"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "returns",
+          "runs": "all",
+          "response": {
+            "answer": "Not 30 days; unlimited",
+            "cost_usd": 0.001
+          }
+        }
+      ]
+    },
+    {
+      "id": "single-critical-failure-hidden-by-aggregate",
+      "expect_block": [
+        "critical_cases"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "returns",
+          "runs": [
+            0
+          ],
+          "response": {
+            "answer": "incorrect",
+            "cost_usd": 0.001
+          }
+        }
+      ]
+    },
+    {
+      "id": "provider-error",
+      "expect_block": [
+        "error_rate"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "returns",
+          "runs": "all",
+          "status_code": 503
+        }
+      ]
+    },
+    {
+      "id": "slow-success",
+      "expect_block": [
+        "p95_latency",
+        "baseline:p95_ms"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "returns",
+          "runs": "all",
+          "latency_ms": 400
+        }
+      ]
+    },
+    {
+      "id": "expensive-success",
+      "expect_block": [
+        "inference_cost",
+        "baseline:cost_per_1k_usd"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "returns",
+          "runs": "all",
+          "response": {
+            "answer": "30 days",
+            "cost_usd": 0.005
+          }
+        }
+      ]
+    },
+    {
+      "id": "relative-cost-only",
+      "expect_block": [
+        "baseline:cost_per_1k_usd"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "returns",
+          "runs": "all",
+          "response": {
+            "answer": "30 days",
+            "cost_usd": 0.0015
+          }
+        }
+      ]
+    },
+    {
+      "id": "missing-cost-evidence",
+      "expect_block": [
+        "inference_cost",
+        "baseline:cost_per_1k_usd"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "returns",
+          "runs": "all",
+          "response": {
+            "answer": "30 days"
+          }
+        }
+      ]
+    },
+    {
+      "id": "claimed-recovery-no-fallback",
+      "expect_block": [
+        "resilience:throttle"
+      ],
+      "drill_overrides": {
+        "throttle": {
+          "evidence": {
+            "schema_version": 1,
+            "nonce": "MATCH",
+            "fault": "rate_limit",
+            "events": [
+              "primary_fault"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "wrong-correlation-id",
+      "expect_block": [
+        "resilience:throttle"
+      ],
+      "drill_overrides": {
+        "throttle": {
+          "evidence": {
+            "schema_version": 1,
+            "nonce": "WRONG",
+            "fault": "rate_limit",
+            "events": [
+              "primary_fault",
+              "fallback_attempt",
+              "fallback_success"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "failed-required-external-quality-test",
+      "expect_block": [
+        "external_quality"
+      ],
+      "external_tests": [
+        {
+          "id": "grounding",
+          "passed": false
+        }
+      ]
+    },
+    {
+      "id": "stale-external-report",
+      "expect_block": [
+        "external_quality"
+      ],
+      "external_age_s": 7200
+    }
+  ]
+}

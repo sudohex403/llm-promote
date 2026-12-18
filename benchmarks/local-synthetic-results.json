@@ -1,0 +1,189 @@
+{
+  "type": "local_synthetic_http_benchmark",
+  "production_evidence": false,
+  "all_expected": true,
+  "scenarios": [
+    {
+      "scenario": "healthy",
+      "expected": "PASS",
+      "actual": "PASS",
+      "matched": true,
+      "failed_gates": [],
+      "metrics": {
+        "samples": 20,
+        "passed": 20,
+        "errors": 0,
+        "pass_rate": 1.0,
+        "error_rate": 0.0,
+        "p50_ms": 9.370121000301879,
+        "p95_ms": 13.349279000067327,
+        "p99_ms": null,
+        "cost_samples": 20,
+        "cost_sources": {
+          "reported": 20
+        },
+        "cost_per_1k_usd": 0.5,
+        "attempts": 20
+      }
+    },
+    {
+      "scenario": "quality_regression",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "matched": true,
+      "failed_gates": [
+        "quality",
+        "critical_cases",
+        "baseline:case:return-policy"
+      ],
+      "metrics": {
+        "samples": 20,
+        "passed": 0,
+        "errors": 0,
+        "pass_rate": 0.0,
+        "error_rate": 0.0,
+        "p50_ms": 9.676457000296068,
+        "p95_ms": 15.958469999986846,
+        "p99_ms": null,
+        "cost_samples": 20,
+        "cost_sources": {
+          "reported": 20
+        },
+        "cost_per_1k_usd": 0.5,
+        "attempts": 20
+      }
+    },
+    {
+      "scenario": "latency_spike",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "matched": true,
+      "failed_gates": [
+        "p95_latency"
+      ],
+      "metrics": {
+        "samples": 20,
+        "passed": 20,
+        "errors": 0,
+        "pass_rate": 1.0,
+        "error_rate": 0.0,
+        "p50_ms": 408.61130500024956,
+        "p95_ms": 415.24940499994045,
+        "p99_ms": null,
+        "cost_samples": 20,
+        "cost_sources": {
+          "reported": 20
+        },
+        "cost_per_1k_usd": 0.5,
+        "attempts": 20
+      }
+    },
+    {
+      "scenario": "cost_overrun",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "matched": true,
+      "failed_gates": [
+        "inference_cost",
+        "baseline:cost_per_1k_usd"
+      ],
+      "metrics": {
+        "samples": 20,
+        "passed": 20,
+        "errors": 0,
+        "pass_rate": 1.0,
+        "error_rate": 0.0,
+        "p50_ms": 10.3989129997899,
+        "p95_ms": 17.657481999776792,
+        "p99_ms": null,
+        "cost_samples": 20,
+        "cost_sources": {
+          "reported": 20
+        },
+        "cost_per_1k_usd": 2.0,
+        "attempts": 20
+      }
+    },
+    {
+      "scenario": "relative_cost_regression",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "matched": true,
+      "failed_gates": [
+        "baseline:cost_per_1k_usd"
+      ],
+      "metrics": {
+        "samples": 20,
+        "passed": 20,
+        "errors": 0,
+        "pass_rate": 1.0,
+        "error_rate": 0.0,
+        "p50_ms": 9.845147000305587,
+        "p95_ms": 18.982876999871223,
+        "p99_ms": null,
+        "cost_samples": 20,
+        "cost_sources": {
+          "reported": 20
+        },
+        "cost_per_1k_usd": 0.5999999999999999,
+        "attempts": 20
+      }
+    },
+    {
+      "scenario": "request_errors",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "matched": true,
+      "failed_gates": [
+        "quality",
+        "error_rate",
+        "critical_cases",
+        "inference_cost",
+        "baseline:cost_per_1k_usd",
+        "baseline:case:return-policy"
+      ],
+      "metrics": {
+        "samples": 20,
+        "passed": 0,
+        "errors": 20,
+        "pass_rate": 0.0,
+        "error_rate": 1.0,
+        "p50_ms": 9.859851999863167,
+        "p95_ms": 17.32451099996979,
+        "p99_ms": null,
+        "cost_samples": 0,
+        "cost_sources": {
+          "unavailable": 20
+        },
+        "cost_per_1k_usd": null,
+        "attempts": 20
+      }
+    },
+    {
+      "scenario": "spoofed_recovery",
+      "expected": "BLOCK",
+      "actual": "BLOCK",
+      "matched": true,
+      "failed_gates": [
+        "resilience:http-429"
+      ],
+      "metrics": {
+        "samples": 20,
+        "passed": 20,
+        "errors": 0,
+        "pass_rate": 1.0,
+        "error_rate": 0.0,
+        "p50_ms": 10.189103999891813,
+        "p95_ms": 15.64315199993871,
+        "p99_ms": null,
+        "cost_samples": 20,
+        "cost_sources": {
+          "reported": 20
+        },
+        "cost_per_1k_usd": 0.5,
+        "attempts": 20
+      }
+    }
+  ],
+  "limitations": "Synthetic fixtures, fixed responses and one local fault scenario; no real model, production measurements or comparison against a third-party tool."
+}

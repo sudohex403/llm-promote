@@ -1,0 +1,44 @@
+# Offline example: no services needed for qualify. Live use requires configured staging services.
+schema_version: 1
+service: qualified-support-example
+environment: staging
+target:
+  url: http://127.0.0.1:8081/support
+  cost:
+    usd_pointer: /cost_usd
+sampling:
+  runs_per_case: 20
+  concurrency: 4
+  min_samples: 20
+cases:
+- id: returns
+  critical: true
+  body:
+    question: What is the return window?
+  assertions:
+    equals:
+      /answer: 30 days
+thresholds:
+  min_pass_rate: 0.9
+  max_error_rate: 0.05
+  max_p95_ms: 250
+  max_cost_per_1k_usd: 2
+comparison:
+  max_p95_increase_pct: 20
+  max_cost_increase_pct: 10
+  max_pass_rate_drop_pp: 5
+  max_case_drop_pp: 5
+resilience:
+- id: throttle
+  case_id: returns
+  fault: rate_limit
+  max_latency_ms: 500
+  evidence_url: http://127.0.0.1:8089/evidence
+external_eval:
+  min_pass_rate: 1
+  min_tests: 1
+  required_ids:
+  - grounding
+  max_age_s: 3600
+qualification:
+  suite_sha256: f492deb58ac2041a490290a39bab647f64988f5841d061d2c764245710bf070a

@@ -1,0 +1,31 @@
+schema_version: 1
+service: generic-ai-app
+environment: staging
+target:
+  url: https://staging.example.invalid/support
+  method: POST
+  headers_env:
+    Authorization: APP_AUTHORIZATION
+  cost:
+    usd_pointer: /billing/usd
+sampling:
+  runs_per_case: 20
+  concurrency: 4
+  min_samples: 20
+cases:
+  - id: returns
+    critical: true
+    body:
+      question: What is the return window?
+    assertions:
+      equals:
+        /answer: 30 days
+thresholds:
+  min_pass_rate: 0.95
+  max_error_rate: 0.05
+  max_p95_ms: 2500
+  max_cost_per_1k_usd: 2
+comparison:
+  max_p95_increase_pct: 20
+  max_cost_increase_pct: 10
+  max_case_drop_pp: 5

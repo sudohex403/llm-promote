@@ -1,0 +1,71 @@
+name: 'llm-promote release readiness'
+description: 'Install the checked-out llm-promote package and evaluate a candidate release'
+inputs:
+  config:
+    description: 'Release policy file in the caller repository'
+    default: release-slo.yaml
+  revision:
+    description: 'Actual candidate deployment revision; defaults to GITHUB_SHA'
+    default: ''
+  baseline:
+    description: 'Trusted prior passing release report'
+    default: ''
+  baseline-sha256:
+    description: 'Optional trusted SHA-256 of baseline file bytes'
+    default: ''
+  baseline-revision:
+    description: 'Expected prior release revision'
+    default: ''
+  eval-report:
+    description: 'Bound external evaluation result, when required by policy'
+    default: ''
+  challenge-suite:
+    description: 'Pinned offline qualification suite, when required by policy'
+    default: ''
+  output-directory:
+    description: 'New output directory for JSON and Markdown reports'
+    default: release-report
+  capture-baseline:
+    description: 'Explicit baseline capture (not a candidate decision); true or false'
+    default: 'false'
+runs:
+  using: composite
+  steps:
+    - name: Install current action's package
+      shell: bash
+      env:
+        PACKAGE_ROOT: ${{ github.action_path }}
+      run: python -m pip install "$PACKAGE_ROOT"
+    - name: Evaluate release readiness
+      shell: bash
+      env:
+        POLICY_PATH: ${{ inputs.config }}
+        RELEASE_REVISION: ${{ inputs.revision }}
+        BASELINE_PATH: ${{ inputs.baseline }}
+        BASELINE_SHA: ${{ inputs.baseline-sha256 }}
+        BASELINE_REVISION: ${{ inputs.baseline-revision }}
+        EVAL_PATH: ${{ inputs.eval-report }}
+        CHALLENGE_PATH: ${{ inputs.challenge-suite }}
+        OUTPUT_PATH: ${{ inputs.output-directory }}
+        BASELINE_CAPTURE: ${{ inputs.capture-baseline }}
+      run: |
+        set -euo pipefail
+        args=(release-check --config "$POLICY_PATH" --revision "${RELEASE_REVISION:-$GITHUB_SHA}" --out "$OUTPUT_PATH")
+        if [[ -n "$BASELINE_PATH" ]]; then args+=(--baseline "$BASELINE_PATH"); fi
+        if [[ -n "$BASELINE_SHA" ]]; then args+=(--baseline-sha256 "$BASELINE_SHA"); fi
+        if [[ -n "$BASELINE_REVISION" ]]; then args+=(--baseline-revision "$BASELINE_REVISION"); fi
+        if [[ -n "$EVAL_PATH" ]]; then args+=(--eval-report "$EVAL_PATH"); fi
+        if [[ -n "$CHALLENGE_PATH" ]]; then args+=(--challenge-suite "$CHALLENGE_PATH"); fi
+        case "$BASELINE_CAPTURE" in
+          true) args+=(--capture-baseline);;
+          false) ;;
+          *) echo "capture-baseline must be true or false" >&2; exit 2;;
+        esac
+        rc=0
+        llm-promote "${args[@]}" || rc=$?
+        if [[ "$rc" == 0 || "$rc" == 1 ]]; then
+          if [[ -f "$OUTPUT_PATH/report.md" ]]; then
+            cat "$OUTPUT_PATH/report.md" >> "$GITHUB_STEP_SUMMARY"
+          fi
+        fi
+        exit "$rc"

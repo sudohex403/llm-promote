@@ -1,0 +1,181 @@
+{
+  "schema_version": 1,
+  "mode": "offline_policy_qualification",
+  "production_evidence": false,
+  "suite_sha256": "f492deb58ac2041a490290a39bab647f64988f5841d061d2c764245710bf070a",
+  "contract_sha256": "4e7e56c6b0383b389e54252fd5eb33eaeeb390e581df908c388165c63cf1d75c",
+  "positive_control_passed": true,
+  "positive_control_failed_gates": [],
+  "required_gates": [
+    "baseline:case:returns",
+    "baseline:cost_per_1k_usd",
+    "baseline:p95_ms",
+    "baseline:pass_rate_drop_pp",
+    "critical_cases",
+    "error_rate",
+    "external_quality",
+    "inference_cost",
+    "p95_latency",
+    "quality",
+    "resilience:throttle"
+  ],
+  "covered_gates": [
+    "baseline:cost_per_1k_usd",
+    "baseline:p95_ms",
+    "critical_cases",
+    "error_rate",
+    "external_quality",
+    "inference_cost",
+    "p95_latency",
+    "resilience:throttle"
+  ],
+  "unqualified_gates": [
+    "baseline:case:returns",
+    "baseline:pass_rate_drop_pp",
+    "quality"
+  ],
+  "unqualified_critical_cases": [],
+  "challenges": [
+    {
+      "id": "misleading-answer-with-expected-keyword",
+      "expected_block": [
+        "baseline:case:returns",
+        "baseline:pass_rate_drop_pp",
+        "critical_cases",
+        "quality"
+      ],
+      "observed_block": [],
+      "missed": [
+        "baseline:case:returns",
+        "baseline:pass_rate_drop_pp",
+        "critical_cases",
+        "quality"
+      ],
+      "caught": false
+    },
+    {
+      "id": "single-critical-failure-hidden-by-aggregate",
+      "expected_block": [
+        "critical_cases"
+      ],
+      "observed_block": [
+        "critical_cases"
+      ],
+      "missed": [],
+      "caught": true
+    },
+    {
+      "id": "provider-error",
+      "expected_block": [
+        "error_rate"
+      ],
+      "observed_block": [
+        "baseline:case:returns",
+        "baseline:cost_per_1k_usd",
+        "baseline:pass_rate_drop_pp",
+        "critical_cases",
+        "error_rate",
+        "inference_cost",
+        "quality"
+      ],
+      "missed": [],
+      "caught": true
+    },
+    {
+      "id": "slow-success",
+      "expected_block": [
+        "baseline:p95_ms",
+        "p95_latency"
+      ],
+      "observed_block": [
+        "baseline:p95_ms",
+        "p95_latency"
+      ],
+      "missed": [],
+      "caught": true
+    },
+    {
+      "id": "expensive-success",
+      "expected_block": [
+        "baseline:cost_per_1k_usd",
+        "inference_cost"
+      ],
+      "observed_block": [
+        "baseline:cost_per_1k_usd",
+        "inference_cost"
+      ],
+      "missed": [],
+      "caught": true
+    },
+    {
+      "id": "relative-cost-only",
+      "expected_block": [
+        "baseline:cost_per_1k_usd"
+      ],
+      "observed_block": [
+        "baseline:cost_per_1k_usd"
+      ],
+      "missed": [],
+      "caught": true
+    },
+    {
+      "id": "missing-cost-evidence",
+      "expected_block": [
+        "baseline:cost_per_1k_usd",
+        "inference_cost"
+      ],
+      "observed_block": [
+        "baseline:cost_per_1k_usd",
+        "inference_cost"
+      ],
+      "missed": [],
+      "caught": true
+    },
+    {
+      "id": "claimed-recovery-no-fallback",
+      "expected_block": [
+        "resilience:throttle"
+      ],
+      "observed_block": [
+        "resilience:throttle"
+      ],
+      "missed": [],
+      "caught": true
+    },
+    {
+      "id": "wrong-correlation-id",
+      "expected_block": [
+        "resilience:throttle"
+      ],
+      "observed_block": [
+        "resilience:throttle"
+      ],
+      "missed": [],
+      "caught": true
+    },
+    {
+      "id": "failed-required-external-quality-test",
+      "expected_block": [
+        "external_quality"
+      ],
+      "observed_block": [
+        "external_quality"
+      ],
+      "missed": [],
+      "caught": true
+    },
+    {
+      "id": "stale-external-report",
+      "expected_block": [
+        "external_quality"
+      ],
+      "observed_block": [
+        "external_quality"
+      ],
+      "missed": [],
+      "caught": true
+    }
+  ],
+  "status": "BLOCK",
+  "integrity_sha256": "bc19f1faccdffa6708e8f83c1515039ac8c943e88e881958598c45a316b080a9"
+}

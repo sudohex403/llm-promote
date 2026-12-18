@@ -1,0 +1,17 @@
+name: Mock Simulation Demo
+
+on:
+  workflow_dispatch:
+
+jobs:
+  mock-sim:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install llm-promote
+        run: pip install -e .
+      - name: Run simulated mock dry-run (non-production evidence)
+        run: llm-promote check --config ai-slo.yaml --env staging --mock --runs 2 --markdown-out mock-report.md

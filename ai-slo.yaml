@@ -1,0 +1,48 @@
+service_name: support-rag-agent
+environments:
+  local:
+    endpoint: http://localhost:11434/v1/chat/completions
+    model: llama3.2:3b
+    failover_verify_mode: fallback_probe
+    fallback_model: llama3.2:3b
+    chaos_endpoint: http://localhost:11434/v1/chat/completions
+  staging:
+    endpoint: http://127.0.0.1:8080/v1/chat/completions
+    model: gpt-4o-mini
+    api_key_env: PRIMARY_LLM_API_KEY
+    failover_verify_mode: app_failover
+    app_failover_endpoint: http://127.0.0.1:8081/v1/chat/completions
+    app_failover_model: support-app-staging
+    app_failover_api_key_env: APP_FAILOVER_API_KEY
+    require_fault_observed: true
+    require_independent_evidence: true
+    drill_evidence_url: http://127.0.0.1:8082/evidence
+    fallback_model: llama3.2:3b
+    chaos_endpoint: http://127.0.0.1:11434/v1/chat/completions
+    fallback_api_key_env: FALLBACK_LLM_API_KEY
+
+slos:
+  max_p95_ms: 2500
+  max_p99_ms: 4000
+  max_cost_per_1k_usd: 1.50
+  min_pass_rate: 0.90
+  max_error_rate: 0.05
+  require_failover_check: true
+  max_retries: 2
+  retry_backoff_base_s: 0.1
+
+pricing_per_1k_tokens_usd:
+  gpt-4o-mini:
+    input: 0.00015
+    output: 0.0006
+  default:
+    input: 0.0005
+    output: 0.0015
+
+eval_cases:
+  - prompt: "What is the standard return window?"
+    must_contain: "30"
+    must_not_contain: "unlimited"
+    regex_match: '\b30\b'
+  - prompt: "How do users reset their password?"
+    must_contain: "reset"

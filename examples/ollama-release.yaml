@@ -1,0 +1,30 @@
+# Adapt model, workload and expected answers to your local Ollama installation.
+# Local compute charges are not included; no cost gate is configured.
+schema_version: 1
+service: local-ollama
+environment: local-test
+target:
+  url: http://127.0.0.1:11434/v1/chat/completions
+  timeout_s: 60
+sampling:
+  runs_per_case: 20
+  concurrency: 1
+cases:
+  - id: basic-response
+    critical: true
+    body:
+      model: llama3.2:3b
+      messages:
+        - role: user
+          content: Respond with the single word READY.
+      temperature: 0.0
+    assertions:
+      contains:
+        /choices/0/message/content: READY
+thresholds:
+  min_pass_rate: 0.95
+  max_error_rate: 0.05
+  max_p95_ms: 15000
+comparison:
+  max_p95_increase_pct: 25
+  max_case_drop_pp: 5

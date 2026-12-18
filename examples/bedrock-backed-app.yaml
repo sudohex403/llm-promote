@@ -1,0 +1,33 @@
+# Unverified integration template: deployed app handles Bedrock authentication
+# and inference; do not substitute the native Bedrock endpoint for the app URL.
+schema_version: 1
+service: bedrock-support-app
+environment: staging
+target:
+  url: https://bedrock-app.example.invalid/api/answer
+  headers_env:
+    Authorization: STAGING_APP_AUTHORIZATION
+  cost:
+    usd_pointer: /usage/totalUsd
+sampling:
+  runs_per_case: 20
+  concurrency: 4
+cases:
+  - id: approved-policy
+    critical: true
+    body:
+      question: What is the standard return period?
+    assertions:
+      contains:
+        /response/text: 30 days
+      exists:
+        - /response/citations
+thresholds:
+  min_pass_rate: 0.95
+  max_error_rate: 0.05
+  max_p95_ms: 5000
+  max_cost_per_1k_usd: 5
+comparison:
+  max_p95_increase_pct: 20
+  max_cost_increase_pct: 10
+  max_case_drop_pp: 5
