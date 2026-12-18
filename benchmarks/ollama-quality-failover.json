@@ -1,0 +1,38 @@
+{
+  "primary_model_requested": "llama3.2:3b",
+  "fallback_model_requested": "llama3.2:1b",
+  "samples_per_variant": 20,
+  "fault_injected": "HTTP 429 on correlated primary request",
+  "shared_local_ollama_server": true,
+  "cost_tested": false,
+  "baseline_status": "PASS",
+  "baseline_proxy_events": [
+    "primary_fault",
+    "fallback_attempt",
+    "fallback_success"
+  ],
+  "healthy_status": "PASS",
+  "healthy_proxy_events": [
+    "primary_fault",
+    "fallback_attempt",
+    "fallback_success"
+  ],
+  "bad_quality_status": "BLOCK",
+  "bad_quality_failed_gates": [
+    "quality",
+    "critical_cases",
+    "baseline:pass_rate_drop_pp",
+    "baseline:case:return-window"
+  ],
+  "broken_fallback_status": "BLOCK",
+  "broken_fallback_normal_quality_passed": true,
+  "broken_fallback_drill_answer_passed": true,
+  "broken_fallback_proxy_events": [
+    "primary_fault"
+  ],
+  "broken_fallback_failed_gates": [
+    "resilience:http-429"
+  ],
+  "demo_expectations_met": true,
+  "scope": "Controlled local app regressions using Ollama; separate model names, shared daemon and hardware, not separate provider availability."
+}

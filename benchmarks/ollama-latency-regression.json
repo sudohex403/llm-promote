@@ -1,0 +1,15 @@
+{
+  "model_requested": "llama3.2:3b",
+  "injected_delay_ms": 1500,
+  "samples_per_variant": 20,
+  "cost_and_failover_tested": false,
+  "baseline_p95_ms": 76.62390000768937,
+  "healthy_p95_ms": 65.30610000481829,
+  "slow_p95_ms": 1801.691500004381,
+  "baseline_status": "PASS",
+  "healthy_status": "PASS",
+  "slow_status": "BLOCK",
+  "slow_quality_passed": true,
+  "slow_regression_gate_blocked": true,
+  "demo_expectations_met": true
+}
