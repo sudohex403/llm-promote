@@ -107,6 +107,9 @@ def to_markdown(report):
     if "qualification" in report:
         q = report["qualification"]
         lines.insert(4, f"Offline policy qualification: {q['status']} ({len(q['covered_gates'])}/{len(q['required_gates'])} required gates covered)")
+    if "execution_budget" in report:
+        e = report["execution_budget"]
+        lines.insert(4, f"Execution budget: at most {e['planned_max_http_requests']} gate-originated HTTP requests; limits: {e['limits']}")
     # Report only safe identifiers and generated details, not server response bodies.
     for g in report["gates"]:
         detail = g["detail"].replace("|", "\\|").replace("\n", " ")
@@ -151,6 +154,9 @@ def run_command(args):
         if args.command == "doctor":
             count = preflight(policy)
             print(f"Policy valid; {count} scheduled normal samples, {len(policy['resilience'])} fault drills; no network calls.")
+            if "execution" in policy:
+                from .release_policy import planned_http_requests
+                print(f"Planned maximum gate-originated HTTP requests: {planned_http_requests(policy)}; limits: {policy['execution']}")
             print("Workload SHA-256:", workload_digest(policy))
             if args.probe:
                 from .release_http import run_sample

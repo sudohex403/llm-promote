@@ -1,4 +1,4 @@
-# llm-promote — v0.11.0 (experimental)
+# llm-promote — v0.12.0 (experimental)
 
 A lightweight, policy-driven release readiness check for AI-powered HTTP applications. Run a representative workload against a staged candidate, enforce quality and operational limits, compare with a known-good release, and return a machine-readable promotion decision.
 
@@ -154,6 +154,7 @@ Exit codes: `0` means configured checks passed, `1` means blocked, and `2` means
 - External JUnit results from pytest, Promptfoo JUnit export or other evaluators, with revision/workload binding, minimum pass rate, required tests and freshness checks. Run the evaluator in trusted CI; importing cannot certify where or when it really ran.
 - Optional local staging HTTP fault proxy with a separate nonce-correlated evidence service. An observed primary fault, subsequent fallback request, and successful fallback plus passing application assertions are required. Supports injected 429, 503 and delayed 503/504 responses.
 - Redacted JSON/Markdown release reports: no raw prompt bodies, response bodies, credential values or upstream HTTP error bodies in the new report format. Case IDs and assertion paths appear in evidence; do not place confidential data there.
+- Optional [execution budgets](EXECUTION_BUDGET.md) reject over-budget HTTP plans before live requests and enforce a local checker subprocess deadline. They do not cap upstream provider billing or cancel already-dispatched work.
 - Composite GitHub Action template and self-contained CI validation workflow; no mandatory hosted platform.
 
 ## CI integration and examples

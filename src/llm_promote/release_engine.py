@@ -243,6 +243,19 @@ def run_drill(p, drill):
 
 def check_release(p, revision, *, baseline_path=None, baseline_sha=None, baseline_revision=None,
                   capture_baseline=False, external=None, challenge_suite=None):
+    kwargs = dict(baseline_path=baseline_path, baseline_sha=baseline_sha,
+                  baseline_revision=baseline_revision, capture_baseline=capture_baseline,
+                  external=external, challenge_suite=challenge_suite)
+    if "max_duration_s" in p.get("execution", {}):
+        # Validate the conservative request plan before creating a child process.
+        from .release_budget import bounded_check
+        preflight(p)
+        return bounded_check(p, revision, kwargs)
+    return _check_release_impl(p, revision, **kwargs)
+
+
+def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, baseline_revision=None,
+                        capture_baseline=False, external=None, challenge_suite=None):
     identifier(revision, "revision")
     qualification = None
     if "qualification" in p:
@@ -298,5 +311,12 @@ def check_release(p, revision, *, baseline_path=None, baseline_sha=None, baselin
               "status": "PASS" if all(g["passed"] for g in gates) else "BLOCK"}
     if qualification is not None:
         result["qualification"] = qualification
+    if "execution" in p:
+        from .release_policy import planned_http_requests
+        result["execution_budget"] = {
+            "limits": p["execution"],
+            "planned_max_http_requests": planned_http_requests(p),
+            "scope": "gate-originated HTTP attempts including drill evidence; not upstream billing",
+        }
     result["integrity_sha256"] = digest(result)
     return result

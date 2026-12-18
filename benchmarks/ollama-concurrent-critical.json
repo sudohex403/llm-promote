@@ -1,0 +1,37 @@
+{
+  "model_requested": "llama3.2:3b",
+  "cases": 5,
+  "requests_per_variant": 100,
+  "configured_concurrency": 4,
+  "observed_concurrent_application_requests": true,
+  "baseline_status": "PASS",
+  "baseline_p95_ms": 185.9701000212226,
+  "baseline_p99_ms": 188.5877999884542,
+  "baseline_observations": {
+    "peak_active": 4,
+    "requests": 100,
+    "injected": 0
+  },
+  "healthy_status": "PASS",
+  "healthy_p95_ms": 172.8032999963034,
+  "healthy_p99_ms": 184.61940000997856,
+  "healthy_observations": {
+    "peak_active": 4,
+    "requests": 100,
+    "injected": 0
+  },
+  "sparse_fault_status": "BLOCK",
+  "sparse_fault_pass_rate": 0.99,
+  "sparse_fault_p95_ms": 156.22370000346564,
+  "sparse_fault_p99_ms": 158.1292999908328,
+  "sparse_fault_failed_gates": [
+    "critical_cases"
+  ],
+  "sparse_fault_observations": {
+    "peak_active": 4,
+    "requests": 100,
+    "injected": 1
+  },
+  "demo_expectations_met": true,
+  "scope": "Local real-model requests with one deliberately corrupted critical application response; five invented questions, not a production workload or a measurement of parallel GPU execution. Cost and failover are not tested here."
+}
