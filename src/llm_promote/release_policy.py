@@ -214,7 +214,7 @@ def validate_policy(raw):
     digest(raw)
     p = json.loads(json.dumps(raw, allow_nan=False))
     mapping(p, "policy", {"schema_version", "service", "environment", "target", "sampling",
-                          "cases", "thresholds", "comparison", "external_eval", "resilience", "qualification"},
+                          "cases", "thresholds", "comparison", "external_eval", "resilience", "qualification", "execution"},
             {"schema_version", "service", "environment", "target", "cases", "thresholds"})
     if type(p["schema_version"]) is not int or p["schema_version"] != 1:
         raise PolicyError("Unsupported release policy schema_version")
@@ -325,6 +325,14 @@ def validate_policy(raw):
             number(drill["max_cost_per_1k_usd"], "drill.max_cost_per_1k_usd")
             if "cost" not in t:
                 raise PolicyError("Drill cost limit requires configured cost measurement")
+    if "execution" in p:
+        e = mapping(p["execution"], "execution", {"max_http_requests", "max_duration_s"})
+        if not e:
+            raise PolicyError("execution requires at least one limit")
+        if "max_http_requests" in e:
+            number(e["max_http_requests"], "execution.max_http_requests", 1, 8040, True)
+        if "max_duration_s" in e:
+            number(e["max_duration_s"], "execution.max_duration_s", .1, 3600)
     if "qualification" in p:
         q = mapping(p["qualification"], "qualification", {"suite_sha256"}, {"suite_sha256"})
         sha = q["suite_sha256"]
@@ -346,7 +354,17 @@ def workload_digest(p):
                                   for d in p["resilience"]]}
     if "qualification" in p:
         workload["qualification"] = p["qualification"]
+    if "execution" in p:
+        workload["execution"] = p["execution"]
     return digest(workload)
+
+
+def planned_http_requests(p):
+    # Normal calls can retry. Each fault drill uses one app call (no retries)
+    # and one independent evidence GET. This bounds gate-originated requests,
+    # not upstream calls or billable tokens inside the tested application.
+    return (len(p["cases"]) * p["sampling"]["runs_per_case"] *
+            (1 + p["target"]["max_retries"]) + 2 * len(p["resilience"]))
 
 
 def sample_budget(p):
@@ -356,6 +374,10 @@ def sample_budget(p):
                    20 if "max_p95_increase_pct" in p["comparison"] else 1)
     if scheduled < required:
         raise PolicyError(f"Insufficient scheduled samples: {scheduled}; need at least {required} for configured gates")
+    limit = p.get("execution", {}).get("max_http_requests")
+    planned = planned_http_requests(p)
+    if limit is not None and planned > limit:
+        raise PolicyError(f"Execution HTTP budget exceeded before network: planned maximum {planned} > configured {limit}")
     return scheduled
 
 
