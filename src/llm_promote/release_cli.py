@@ -75,6 +75,31 @@ def add_commands(sub):
     x.add_argument("--component", action="append", default=[], metavar="COMPONENT=FILE")
     x.add_argument("--component-digest", action="append", default=[], metavar="COMPONENT=SHA256")
     x.add_argument("--out", required=True)
+    x = sub.add_parser("promotion-intent", help="Create protected deployment intent from approved policy, baseline pin and manifest")
+    x.add_argument("--config", required=True)
+    x.add_argument("--deployment-manifest", required=True)
+    x.add_argument("--baseline-sha256", required=True)
+    x.add_argument("--destination", required=True)
+    x.add_argument("--deployment-id", required=True)
+    x.add_argument("--out", required=True)
+    x = sub.add_parser("promotion-issue", help="Authenticate a fresh passing candidate report against trusted deployment intent")
+    x.add_argument("--report", required=True)
+    x.add_argument("--report-sha256", required=True, help="Trusted report SHA-256 supplied by a protected release runner")
+    x.add_argument("--intent", required=True)
+    x.add_argument("--key-env", default="LLM_PROMOTE_RECEIPT_KEY")
+    staged = x.add_mutually_exclusive_group(required=True)
+    staged.add_argument("--staged-artifact-file", help="Hash the actual tested staging artifact file")
+    staged.add_argument("--staged-artifact-digest", help="Trusted immutable digest observed on the tested staging deployment")
+    x.add_argument("--ttl-seconds", type=int, default=900)
+    x.add_argument("--out", required=True)
+    x = sub.add_parser("promotion-verify", help="Verify a short-lived receipt immediately before deployment (no deployment action)")
+    x.add_argument("--receipt", required=True)
+    x.add_argument("--intent", required=True)
+    x.add_argument("--deployment-manifest", required=True)
+    group = x.add_mutually_exclusive_group(required=True)
+    group.add_argument("--artifact-file", help="Hash actual deployment file locally")
+    group.add_argument("--artifact-digest", help="Immutable digest of the artifact to be deployed, obtained from trusted deployment tooling")
+    x.add_argument("--key-env", default="LLM_PROMOTE_RECEIPT_KEY")
     x = sub.add_parser("release-check", help="Evaluate a candidate using the new strict release contract")
     x.add_argument("--config", default="release-slo.yaml")
     x.add_argument("--revision", default=os.environ.get("GITHUB_SHA", ""))
@@ -111,7 +136,7 @@ def add_commands(sub):
     x.add_argument("--out", default="synthetic-benchmark.json")
 
 
-NEW_COMMANDS = {"release-init", "doctor", "release-check", "release-evidence", "fault-proxy", "release-benchmark", "qualify", "qualify-mutations", "policy-diff", "deployment-manifest"}
+NEW_COMMANDS = {"release-init", "doctor", "release-check", "release-evidence", "fault-proxy", "release-benchmark", "qualify", "qualify-mutations", "policy-diff", "deployment-manifest", "promotion-intent", "promotion-issue", "promotion-verify"}
 
 
 def write_new(path, data):
@@ -216,6 +241,33 @@ def run_command(args):
             write_new(args.out, json.dumps(manifest, indent=2, allow_nan=False) + "\n")
             print("Saved caller-declared release fingerprints (not independent attestation):", args.out)
             return 0
+        if args.command in {"promotion-intent", "promotion-issue", "promotion-verify"}:
+            from .promotion import (PromotionBlocked, artifact_sha, issue_receipt, make_intent,
+                                    read_metadata, secret_from_env, verify_receipt)
+            try:
+                if args.command == "promotion-intent":
+                    result = make_intent(load_policy(args.config), read_metadata(args.deployment_manifest),
+                                         destination=args.destination, deployment_id=args.deployment_id,
+                                         baseline_sha=args.baseline_sha256)
+                    write_new(args.out, json.dumps(result, indent=2, allow_nan=False) + "\n")
+                    print("Created deployment intent (not release approval):", args.out)
+                elif args.command == "promotion-issue":
+                    result = issue_receipt(args.report, args.report_sha256, read_metadata(args.intent),
+                                           secret_from_env(args.key_env),
+                                           staged_artifact_sha=artifact_sha(args.staged_artifact_file, args.staged_artifact_digest),
+                                           ttl=args.ttl_seconds)
+                    write_new(args.out, json.dumps(result, indent=2, allow_nan=False) + "\n")
+                    print("Created authenticated promotion receipt:", args.out)
+                else:
+                    result = verify_receipt(read_metadata(args.receipt), read_metadata(args.intent),
+                                            read_metadata(args.deployment_manifest),
+                                            artifact_sha(args.artifact_file, args.artifact_digest),
+                                            secret_from_env(args.key_env))
+                    print(json.dumps(result, indent=2, allow_nan=False))
+                return 0
+            except PromotionBlocked as exc:
+                print(f"Promotion BLOCK: {exc}", file=sys.stderr)
+                return 1
         policy = load_policy(args.config)
         if args.command == "qualify-mutations":
             from .policy_mutations import qualify_mutations
