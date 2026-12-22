@@ -9,6 +9,8 @@ import urllib.request
 
 from .release_policy import MAX_FILE, MISSING, PolicyError, headers_from_env, json_load, lookup, number
 
+from .failure_diagnostics import MAX_ERROR_BODY, enrich_from_body, http_category, transport_category
+
 NONCE_HEADER = "X-LLM-Promote-Drill-Nonce"
 RETRYABLE = {408, 429, 500, 502, 503, 504}
 MAX_RESPONSE = min(MAX_FILE, 2 * 1024 * 1024)
@@ -47,6 +49,12 @@ def check_assertions(response, spec):
             if ok and kind == "equals":
                 # JSON bool and int are distinct; canonical encoding also preserves object shape.
                 ok = json.dumps(got, sort_keys=True, allow_nan=False) == json.dumps(expected, sort_keys=True, allow_nan=False)
+            elif ok and kind == "equals_any":
+                # Exact typed equality, not fuzzy matching, coercion or substring checks.
+                ok = got is None or type(got) in (str, int, float, bool)
+                if ok:
+                    encoded = json.dumps(got, allow_nan=False)
+                    ok = any(encoded == json.dumps(value, allow_nan=False) for value in expected)
             elif ok and kind == "contains":
                 ok = isinstance(got, str) and expected in got
             elif ok and kind == "not_contains":
@@ -84,10 +92,13 @@ def run_sample(target, case, run_index, *, nonce=None, override_url=None, no_ret
     response = None
     status = None
     error = None
+    failed_attempts = []
+    diagnostic_spec = target.get("error_diagnostics")
     retries = 0 if no_retries else target["max_retries"]
     for i in range(retries + 1):
         attempts += 1
         status = None
+        diagnostic_body = None
         try:
             status, data, _ = request_bytes(override_url or target["url"], target["method"], request_body, h, target["timeout_s"])
             if 200 <= status < 300:
@@ -96,12 +107,19 @@ def run_sample(target, case, run_index, *, nonce=None, override_url=None, no_ret
                 break
             error = f"http_{status}"
             retryable = status in RETRYABLE
-        except (OSError, urllib.error.URLError, TimeoutError, http.client.HTTPException):
+            category = http_category(status)
+            if diagnostic_spec and len(data) <= MAX_ERROR_BODY:
+                diagnostic_body = data
+        except (OSError, urllib.error.URLError, TimeoutError, http.client.HTTPException) as exc:
             error = "transport_error"
+            category = transport_category(exc)
             retryable = True
         except (PolicyError, ValueError):
             error = "invalid_or_oversize_json_response"
+            category = "invalid_or_oversize_response"
             retryable = False
+        failed_attempts.append(({"attempt": attempts, "status_code": status, "observed_category": category},
+                                diagnostic_body))
         if not retryable or i == retries:
             break
         time.sleep(.05 * (2 ** i))
@@ -112,6 +130,14 @@ def run_sample(target, case, run_index, *, nonce=None, override_url=None, no_ret
             "error": error is not None, "status_code": status, "attempts": attempts,
             "latency_ms": latency, "cost_usd": cost, "cost_source": source,
             "reasons": reasons}
+    if failed_attempts:
+        # Optional parsing happens after the latency measurement and cannot
+        # change the established request/retry outcome or the quality gates.
+        diagnostics = []
+        for row, data in failed_attempts:
+            enrich_from_body(row, data, diagnostic_spec)
+            diagnostics.append(row)
+        sample["failure_diagnostics"] = diagnostics
     if capture_response_fields:
         from .response_capture import capture
         sample["captured_fields"] = capture(response, case, capture_response_fields, unavailable=error is not None)

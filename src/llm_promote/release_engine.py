@@ -325,6 +325,10 @@ def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, b
             "planned_max_http_requests": planned_http_requests(p),
             "scope": "gate-originated HTTP attempts including drill evidence; not upstream billing",
         }
+    from .failure_diagnostics import summary
+    failures = summary(samples, drill_results)
+    if failures:
+        result["failure_diagnostics_summary"] = failures
     if evidence is not None:
         result["response_evidence"] = evidence
     result["integrity_sha256"] = digest(result)

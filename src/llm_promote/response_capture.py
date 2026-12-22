@@ -37,10 +37,22 @@ def bounded_value(value):
 
 def capture(response, case, fields, *, unavailable=False):
     exact = case["assertions"].get("equals", {})
+    alternatives = case["assertions"].get("equals_any", {})
+
+    def expectation(field):
+        if field in exact:
+            return bounded_value(exact[field])
+        if field in alternatives:
+            values = alternatives[field]
+            if len(json.dumps(values, ensure_ascii=True, allow_nan=False)) > MAX_VALUE_BYTES:
+                return {"state": "too_large"}
+            return {"state": "allowed_values", "value": values}
+        return {"state": "no_exact_assertion"}
+
     return [
         {
             "pointer": field,
-            "expected": bounded_value(exact[field]) if field in exact else {"state": "no_exact_assertion"},
+            "expected": expectation(field),
             "actual": {"state": "unavailable"} if unavailable else bounded_value(lookup(response, field)),
         }
         for field in fields
@@ -75,6 +87,8 @@ def _cell(value):
 
 
 def _display(item):
+    if item["state"] == "allowed_values":
+        return "One of " + _cell(item["value"])
     return _cell(item["value"]) if item["state"] == "value" else "&#91;" + item["state"].replace("_", " ") + "&#93;"
 
 
@@ -84,7 +98,7 @@ def evidence_markdown(evidence):
         "",
         "This file may contain sensitive application data. Do not publish or upload it to public CI artifacts.",
         f"Revision: {_cell(evidence['revision'])} — {_cell(evidence['role'])}",
-        "Expected values are from exact equals assertions only. Missing, JSON null and unavailable are distinct.",
+        "Expected values are from exact equals or equals_any assertions only. Missing, JSON null and unavailable are distinct.",
         "A run index labels a sample, not a deterministic pairing between independent model invocations.",
         "",
         "| Case | Run | Field | Expected | Actual | Overall sample |",

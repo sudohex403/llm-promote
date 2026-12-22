@@ -180,7 +180,7 @@ def _headers(spec, name):
 
 
 def _assertions(spec, name):
-    mapping(spec, name, {"equals", "contains", "not_contains", "exists"})
+    mapping(spec, name, {"equals", "equals_any", "contains", "not_contains", "exists"})
     count = 0
     for kind, checks in spec.items():
         if kind == "exists":
@@ -193,7 +193,20 @@ def _assertions(spec, name):
             mapping(checks, name)
             for p, expected in checks.items():
                 pointer(p, name)
-                if kind != "equals":
+                if kind == "equals_any":
+                    if not isinstance(expected, list) or not 1 <= len(expected) <= 16:
+                        raise PolicyError(f"{name}.equals_any alternatives must be a list of 1–16 scalars")
+                    encodings = set()
+                    for value in expected:
+                        if value is not None and type(value) not in (str, int, float, bool):
+                            raise PolicyError(f"{name}.equals_any accepts JSON scalar alternatives only")
+                        encoded = json.dumps(value, ensure_ascii=True, allow_nan=False)
+                        if len(encoded) > 4096 or encoded in encodings:
+                            raise PolicyError(f"{name}.equals_any alternatives must be bounded and unique")
+                        encodings.add(encoded)
+                    if isinstance(spec.get("equals"), dict) and p in spec["equals"]:
+                        raise PolicyError(f"{name}: use equals or equals_any for a field, not both")
+                elif kind != "equals":
                     text(expected, "substring", 4096)
                 count += 1
     if not count:
@@ -221,7 +234,7 @@ def validate_policy(raw):
     identifier(p["service"], "service")
     identifier(p["environment"], "environment")
     t = mapping(p["target"], "target", {"url", "method", "headers_env", "timeout_s",
-                                        "allow_insecure_http", "max_retries", "cost"},
+                                        "allow_insecure_http", "max_retries", "cost", "error_diagnostics"},
                 {"url"})
     insecure = boolean(t.setdefault("allow_insecure_http", False), "allow_insecure_http")
     url(t["url"], "target.url", insecure)
@@ -230,6 +243,9 @@ def validate_policy(raw):
     _headers(t.setdefault("headers_env", {}), "target.headers_env")
     number(t.setdefault("timeout_s", 15), "timeout_s", .01, 120)
     number(t.setdefault("max_retries", 0), "max_retries", 0, 3, True)
+    if "error_diagnostics" in t:
+        from .failure_diagnostics import validate_diagnostics
+        validate_diagnostics(t["error_diagnostics"])
     if "cost" in t:
         cost = mapping(t["cost"], "target.cost", {"usd_pointer", "input_tokens_pointer",
                      "output_tokens_pointer", "input_usd_per_1k", "output_usd_per_1k"})
