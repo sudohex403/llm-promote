@@ -33,10 +33,10 @@ For future entries, record the version, test mode (mock, local harness, or live 
 
 Maintainer-reported evidence (not an external evaluation):
 
-- Release hardening merged in PR #8, main commit `8978832`; maintainer reports checks completed.
+- Release hardening was completed in the original private development repository (PR #8, original commit `8978832`); maintainer-reported checks passed. The replacement repository preserves the release source and development history with corrected commit metadata. Historical commit hashes differ.
 - Wheel/sdist built; both passed Twine validation. Latest dependency audit found no known vulnerabilities among audited packages; the unpublished project itself was skipped at that time. Secret scan reported no leaks across scanned commits. These checks do not certify security.
 - PyPI installation returned v0.17.0 (80 KB wheel transfer) and PyYAML. The maintainer ran the installed CLI outside the repository: version/help succeeded and the seven local synthetic benchmark outcomes matched.
 - Earlier controlled local Ollama and AWS ECS/Bedrock experiments exercised model/prompt/retrieval/agent/infra variations; latest cloud scenarios caught seeded operational regressions while normal quality remained correct. See [case study](docs/AWS_SANDBOX_CASE_STUDY.md). The cloud test preceded final workflow hardening.
-- [PyPI](https://pypi.org/project/llm-promote/0.17.0/) · [PR #8](https://github.com/sudohex403/llm-promote/pull/8)
+- [PyPI](https://pypi.org/project/llm-promote/0.17.0/) · [Release source](https://github.com/sudohex403/llm-promote/tree/v0.17.0)
 
 No independent evaluation, upstream adoption, production usage or measurable external benefit is documented at this milestone. Maintain the external adoption table separately; do not count maintainer installs, invited tests or download volume as adoption.
