@@ -37,3 +37,6 @@ qualification-block.json
 # Preserve reproducible benchmark results
 !benchmarks/qualification-pass.json
 !benchmarks/qualification-block.json
+# Private response evidence
+response-evidence.json
+response-evidence.md

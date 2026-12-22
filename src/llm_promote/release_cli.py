@@ -62,6 +62,8 @@ def add_commands(sub):
     x.add_argument("--capture-baseline", action="store_true")
     x.add_argument("--eval-report")
     x.add_argument("--challenge-suite", help="Pinned offline negative-control suite; qualification precedes live requests")
+    x.add_argument("--capture-response-field", action="append", default=[], metavar="POINTER",
+                   help="Opt in to private diagnostic evidence for up to four explicit scalar JSON fields; repeat flag for each. Not for sensitive workloads.")
     x.add_argument("--out", default="release-report")
     x = sub.add_parser("qualify", help="Test your release policy against explicit good/bad fixtures without network access")
     x.add_argument("--config", default="release-slo.yaml")
@@ -174,13 +176,19 @@ def run_command(args):
             return 0
         if args.command == "release-check":
             out = Path(args.out)
-            if any((out / fname).exists() for fname in ("report.json", "report.md")):
+            if any((out / fname).exists() for fname in ("report.json", "report.md", "response-evidence.json", "response-evidence.md")):
                 raise PolicyError("Output report already exists; choose a fresh directory")
             result = check_release(policy, args.revision, baseline_path=args.baseline,
                                    baseline_sha=args.baseline_sha256, baseline_revision=args.baseline_revision,
                                    capture_baseline=args.capture_baseline,
                                    external=read_json(args.eval_report) if args.eval_report else None,
-                                   challenge_suite=args.challenge_suite)
+                                   challenge_suite=args.challenge_suite, capture_response_fields=args.capture_response_field)
+            from .response_capture import evidence_markdown, split_evidence, write_private
+            evidence = split_evidence(result)
+            if evidence is not None:
+                write_private(out / "response-evidence.json", json.dumps(evidence, indent=2, allow_nan=False) + "\n")
+                write_private(out / "response-evidence.md", evidence_markdown(evidence))
+                print("Private response evidence saved separately; do not publish those files.")
             md = to_markdown(result)
             write_new(out / "report.json", json.dumps(result, indent=2, allow_nan=False) + "\n")
             write_new(out / "report.md", md)

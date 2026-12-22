@@ -71,7 +71,7 @@ def measure_cost(response, spec):
         return None, "unavailable"
 
 
-def run_sample(target, case, run_index, *, nonce=None, override_url=None, no_retries=False):
+def run_sample(target, case, run_index, *, nonce=None, override_url=None, no_retries=False, capture_response_fields=()):
     h = headers_from_env(target["headers_env"])
     if nonce is not None:
         h[NONCE_HEADER] = nonce
@@ -108,7 +108,11 @@ def run_sample(target, case, run_index, *, nonce=None, override_url=None, no_ret
     latency = (time.perf_counter() - start) * 1000
     reasons = [error] if error else check_assertions(response, case["assertions"])
     cost, source = (None, "unavailable") if error or attempts > 1 else measure_cost(response, target.get("cost"))
-    return {"case_id": case["id"], "run": run_index, "passed": not reasons,
+    sample = {"case_id": case["id"], "run": run_index, "passed": not reasons,
             "error": error is not None, "status_code": status, "attempts": attempts,
             "latency_ms": latency, "cost_usd": cost, "cost_source": source,
             "reasons": reasons}
+    if capture_response_fields:
+        from .response_capture import capture
+        sample["captured_fields"] = capture(response, case, capture_response_fields, unavailable=error is not None)
+    return sample
