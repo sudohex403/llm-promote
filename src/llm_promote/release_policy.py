@@ -215,8 +215,12 @@ def _assertions(spec, name):
 
 
 def load_policy(path):
+    return load_policy_bytes(read_bytes(path))
+
+
+def load_policy_bytes(raw):
     try:
-        data = yaml.load(read_bytes(path), Loader=_UniqueLoader)
+        data = yaml.load(raw, Loader=_UniqueLoader)
     except (yaml.YAMLError, UnicodeError, RecursionError) as exc:
         raise PolicyError("Invalid YAML policy") from exc
     return validate_policy(data)

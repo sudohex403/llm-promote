@@ -53,6 +53,23 @@ def add_commands(sub):
     x = sub.add_parser("doctor", help="Validate the release policy, sample budget and credential environment (no HTTP unless --probe)")
     x.add_argument("--config", default="release-slo.yaml")
     x.add_argument("--probe", action="store_true", help="Explicitly send the first test request (may incur cost or side effects)")
+    x.add_argument("--strict", action="store_true", help="Offline strict policy lint, pinned qualification and baseline verification")
+    x.add_argument("--challenge-suite", help="Reviewed, pinned offline challenge suite for strict mode")
+    x.add_argument("--baseline")
+    x.add_argument("--baseline-sha256")
+    x.add_argument("--baseline-revision")
+    x.add_argument("--revision", help="Actual candidate revision for strict baseline validation")
+    x.add_argument("--capture-baseline", action="store_true", help="Strict initial baseline plan, not candidate approval")
+    x.add_argument("--out", help="Optional strict doctor JSON report")
+    x = sub.add_parser("policy-diff", help="Compare approved and candidate policies offline; block weakened or ambiguous changes")
+    x.add_argument("--old", required=True, help="Trusted approved policy file")
+    x.add_argument("--new", required=True, help="Candidate policy file")
+    x.add_argument("--old-sha256", help="Trusted SHA-256 pin of the approved policy file bytes")
+    x.add_argument("--out", help="Optional JSON report")
+    x = sub.add_parser("qualify-mutations", help="Supplement pinned manual qualification with bounded offline generated mutations")
+    x.add_argument("--config", default="release-slo.yaml")
+    x.add_argument("--suite", required=True)
+    x.add_argument("--out", required=True)
     x = sub.add_parser("release-check", help="Evaluate a candidate using the new strict release contract")
     x.add_argument("--config", default="release-slo.yaml")
     x.add_argument("--revision", default=os.environ.get("GITHUB_SHA", ""))
@@ -88,7 +105,7 @@ def add_commands(sub):
     x.add_argument("--out", default="synthetic-benchmark.json")
 
 
-NEW_COMMANDS = {"release-init", "doctor", "release-check", "release-evidence", "fault-proxy", "release-benchmark", "qualify"}
+NEW_COMMANDS = {"release-init", "doctor", "release-check", "release-evidence", "fault-proxy", "release-benchmark", "qualify", "qualify-mutations", "policy-diff"}
 
 
 def write_new(path, data):
@@ -145,7 +162,29 @@ def run_command(args):
             for row in result["scenarios"]:
                 print(f"{row['scenario']}: {row['actual']} (expected {row['expected']})")
             return 0 if result["all_expected"] else 1
+        if args.command == "policy-diff":
+            from .policy_guard import compare_files
+            result=compare_files(args.old,args.new,args.old_sha256)
+            if args.out:
+                write_new(args.out,json.dumps(result,indent=2,allow_nan=False)+"\n")
+            print(f"POLICY DIFF: {result['status']} — offline, not release approval")
+            print("Contract changed:", "yes; reviewed baseline recapture required" if result["contract_changed"] else "no")
+            for row in result["findings"]:
+                detail=row["detail"]
+                if "old" in row and "new" in row:
+                    detail+=f" ({row['old']} -> {row['new']})"
+                print(f"{row['classification'].upper()}: {row['path']}: {detail}")
+            return 0 if result["status"]=="PASS" else 1
         policy = load_policy(args.config)
+        if args.command == "qualify-mutations":
+            from .policy_mutations import qualify_mutations
+            result=qualify_mutations(policy,args.suite)
+            write_new(args.out,json.dumps(result,indent=2,allow_nan=False)+"\n")
+            print(f"OFFLINE GENERATED MUTATIONS: {result['status']} — supplemental, not production evidence")
+            print("Caught:",f"{result['caught_count']}/{result['generated_count']}")
+            for row in result["mutations"]:
+                print(f"{row['id']} {row['mutation']}: {'CAUGHT' if row['caught'] else 'MISSED'}")
+            return 0 if result["status"]=="PASS" else 1
         if args.command == "qualify":
             from .release_qualification import qualify_policy
             q = qualify_policy(policy, args.suite)
@@ -161,6 +200,24 @@ def run_command(args):
                 print("Unqualified critical cases:", ", ".join(q["unqualified_critical_cases"]))
             return 0 if q["status"] == "PASS" else 1
         if args.command == "doctor":
+            if args.strict:
+                if args.probe:
+                    raise PolicyError("Strict doctor is offline; --probe is not permitted")
+                from .policy_guard import strict_doctor
+                result=strict_doctor(policy,capture_baseline=args.capture_baseline,
+                                     baseline=args.baseline,baseline_sha=args.baseline_sha256,
+                                     baseline_revision=args.baseline_revision,revision=args.revision,
+                                     challenge_suite=args.challenge_suite)
+                if args.out:
+                    write_new(args.out,json.dumps(result,indent=2,allow_nan=False)+"\n")
+                print(f"STRICT DOCTOR: {result['status']} — offline lint, not release approval")
+                print("Pinned qualification:", "PASS" if result["pinned_qualification_passed"] else "UNVERIFIED")
+                print("Baseline:", "VERIFIED" if result["baseline_verified"] else "NOT VERIFIED / CAPTURE PLAN")
+                for issue in result["issues"]:
+                    print(f"{issue['code']}: {issue['detail']}")
+                return 0 if result["status"]=="PASS" else 1
+            if any((args.challenge_suite,args.baseline,args.baseline_sha256,args.baseline_revision,args.revision,args.capture_baseline,args.out)):
+                raise PolicyError("Baseline, challenge suite and output options require doctor --strict")
             count = preflight(policy)
             print(f"Policy valid; {count} scheduled normal samples, {len(policy['resilience'])} fault drills; no network calls.")
             if "execution" in policy:
