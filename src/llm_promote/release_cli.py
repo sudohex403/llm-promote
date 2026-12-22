@@ -116,6 +116,13 @@ def to_markdown(report):
     for g in report["gates"]:
         detail = g["detail"].replace("|", "\\|").replace("\n", " ")
         lines.append(f"| {g['name']} | {'PASS' if g['passed'] else 'BLOCK'} | {detail} |")
+    if report.get("failure_diagnostics_summary"):
+        lines.extend(["", "## Failed application HTTP attempts (diagnostic only)",
+                      "Includes failed retries, even when the final sample succeeded. Reported categories are application claims, not verified root causes.",
+                      "", "| Scope | Observed | Application-reported | Attempts |", "| --- | --- | --- | ---: |"])
+        for row in report["failure_diagnostics_summary"]:
+            lines.append(f"| {row['scope']} | {row['observed_category']} | "
+                         f"{row['application_reported_category']} | {row['failed_attempts']} |")
     return "\n".join(lines) + "\n"
 
 

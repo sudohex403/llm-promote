@@ -1,4 +1,4 @@
-# llm-promote — v0.13.0 (experimental)
+# llm-promote — v0.14.0 (experimental)
 
 A lightweight, policy-driven release readiness check for AI-powered HTTP applications. Run a representative workload against a staged candidate, enforce quality and operational limits, compare with a known-good release, and return a machine-readable promotion decision.
 
@@ -157,9 +157,49 @@ llm-promote release-check --config release-slo.yaml --revision candidate-rev \
 
 Use explicit JSON pointers matching your application's response. Repeat the flag up to four times. The same flag can be used with `--capture-baseline` to retain baseline values for later inspection. An older baseline without capture remains compatible; missing historical values cannot be recovered.
 
-Two separate files, `response-evidence.json` and `response-evidence.md`, show the exact scalar values observed for each normal sample and the expected value when an exact `equals` assertion exists. JSON null, missing fields, non-scalar fields, values over 256 serialized ASCII bytes and unavailable HTTP/JSON responses are distinguished. The ordinary reports and console remain value-free. No extra requests, changes to gate thresholds, or added runtime dependencies. Fault-drill and upstream error bodies are not captured.
+Two separate files, `response-evidence.json` and `response-evidence.md`, show the exact scalar values observed for each normal sample and the expected value when an exact `equals` or `equals_any` assertion exists. JSON null, missing fields, non-scalar fields, values over 256 serialized ASCII bytes and unavailable HTTP/JSON responses are distinguished. The ordinary reports and console remain value-free. No extra requests, changes to gate thresholds, or added runtime dependencies. Fault-drill and upstream error bodies are not captured.
 
 **Privacy:** explicit CLI opt-in only. Values may contain secrets, personal data or proprietary content even when bounded. Do not enable for sensitive workloads or upload diagnostic files to public CI artifacts. Use a restricted local directory and retention policy. POSIX files are created with owner-only permissions; Windows uses inherited directory ACLs. The evidence digest links the private diagnostics to the redacted release report for consistency, not authentication or independent attestation.
+
+
+### Explicit equivalent answers and failure diagnostics
+
+When different values are acceptable under the business contract, list the exact permitted JSON scalars:
+
+```yaml
+assertions:
+  equals_any:
+    /answer: ["free", "0 USD"]
+  equals:
+    /citation: "shipping"
+```
+
+All assertions must pass. `equals_any` accepts 1–16 unique, bounded scalar alternatives; there is no substring matching, whitespace or case normalization, fuzzy comparison, or numeric/string coercion. Missing fields do not match JSON null. Strings, numbers and booleans retain their type (including integer versus decimal encoding). Review an expanded allowlist as a **release-contract change**: a previous baseline using `equals` or different alternatives is not comparable. Approve the new policy, include good and bad alternatives in qualification fixtures, and capture a new trusted baseline. Existing policies that do not use the option retain their assertion semantics.
+
+Failed application-facing HTTP attempts are classified from observed status/transport errors, including earlier attempts that eventually succeeded after retry. The JSON report retains each failed attempt and summarizes counts in the Markdown report. The categories are diagnostic only, not gates or provider root causes.
+
+Optionally map explicit codes returned in small JSON **non-2xx application responses**:
+
+```yaml
+target:
+  url: http://127.0.0.1:8080/support
+  error_diagnostics:
+    code_pointer: /error/code
+    code_map:
+      AccessDeniedException: authorization
+      ThrottlingException: throttling
+    correlation_id_pointer: /error/request_id
+```
+
+For example, HTTP 503 remains observed `service_unavailable`; a mapped code may additionally report `authorization`. The second value is an application claim, not independent evidence. The supported normalized categories are `authentication`, `authorization`, `throttling`, `timeout`, `unavailable`, `invalid_request`, `invalid_response`, `model_error`, `quota_exceeded`, and `dependency_error`. Unmapped/malformed/oversized (over 16 KiB) error responses are not classified beyond the observed failure. A configured correlation ID is SHA-256 hashed only when it matches the bounded identifier grammar (16–128 ASCII letters, digits, dot, underscore, colon or hyphen); the original ID, raw error messages and bodies are not retained. Hashes are correlation aids, not anonymization or authenticity proofs. Configure only non-sensitive correlation identifiers. Diagnostics do not inspect application errors encoded as HTTP 200 or the separate fault-drill ledger transport. They do not alter retry rules or cost/quality/error gates, require no additional API requests, and are not part of the workload/contract fingerprint.
+
+Run the controlled demonstration locally after installing the package (no cloud or model needed):
+
+```bash
+python examples/v014_local_demo.py
+```
+
+It writes the baseline and four candidates to a fresh `baseline-report/v014-local-*/` directory (five scenarios, 20 samples each). Expected results: baseline PASS; equivalent PASS; wrong answer BLOCK; explicitly reported authorization failure BLOCK; unknown 503 BLOCK. These are loopback fixtures, not production or provider tests.
 
 
 ## Features
