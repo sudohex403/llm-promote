@@ -272,7 +272,7 @@ def validate_policy(raw):
         raise PolicyError("cases must be a nonempty list, max 500")
     ids = set()
     for case in cases:
-        mapping(case, "case", {"id", "body", "assertions", "critical"}, {"id", "assertions"})
+        mapping(case, "case", {"id", "body", "assertions", "critical", "agent_contract"}, {"id", "assertions"})
         k = identifier(case["id"], "case.id")
         if k in ids:
             raise PolicyError("Duplicate case id")
@@ -285,6 +285,9 @@ def validate_policy(raw):
         if len(json.dumps(case.get("body")).encode()) > 1024 * 1024:
             raise PolicyError("Case body exceeds 1 MiB")
         _assertions(case["assertions"], k)
+        if "agent_contract" in case:
+            from .agent_contract import validate_contract
+            validate_contract(case["agent_contract"])
     sample_count = len(cases) * sampling["runs_per_case"]
     if sample_count > 2000:
         raise PolicyError("Maximum sample budget is 2000 per release check")
@@ -302,9 +305,13 @@ def validate_policy(raw):
         raise PolicyError("Cost limit requires a target.cost measurement configuration")
     cmp = mapping(p.setdefault("comparison", {}), "comparison", {"max_p95_increase_pct", "max_p99_increase_pct",
                   "max_cost_increase_pct", "max_pass_rate_drop_pp", "max_case_drop_pp",
-                  "max_error_rate_increase_pp", "max_attempts_increase_pct"})
+                  "max_error_rate_increase_pp", "max_attempts_increase_pct",
+                  "max_agent_tool_calls_increase_pct", "max_agent_model_calls_increase_pct", "max_agent_tokens_increase_pct"})
     for k, v in cmp.items():
         number(v, k, 0, 100 if k.endswith("_pp") else 10000)
+    from .agent_contract import COMPARISONS
+    if set(cmp) & set(COMPARISONS) and not any("agent_contract" in c for c in cases):
+        raise PolicyError("Agent comparisons require at least one agent_contract case")
     if "max_cost_increase_pct" in cmp and "cost" not in t:
         raise PolicyError("Cost comparison requires a measurement configuration")
     if "external_eval" in p:

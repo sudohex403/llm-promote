@@ -32,9 +32,13 @@ def _sample(policy, case, idx, fixture, *, drill=False):
     reasons = ["synthetic HTTP or response failure"] if error else check_assertions(fixture["response"], case["assertions"])
     cost, source = ((None, "unavailable") if error or attempts != 1
                     else measure_cost(fixture["response"], policy["target"].get("cost")))
-    return {"case_id": case["id"], "run": idx, "passed": not reasons, "error": error,
+    sample = {"case_id": case["id"], "run": idx, "passed": not reasons, "error": error,
             "status_code": status, "attempts": attempts, "latency_ms": latency,
             "cost_usd": cost, "cost_source": source, "reasons": reasons}
+    if "agent_contract" in case:
+        from .agent_contract import evaluate
+        sample["agent_evidence"] = evaluate(fixture.get("response"), case["agent_contract"], unavailable=error or attempts != 1)
+    return sample
 
 
 def _expected_names(policy):
@@ -53,6 +57,10 @@ def _expected_names(policy):
     challenge_names |= {gate for conf, gate in comparison.items() if conf in policy["comparison"]}
     if "max_case_drop_pp" in policy["comparison"]:
         challenge_names |= {"baseline:case:" + c["id"] for c in policy["cases"]}
+    from .agent_contract import COMPARISONS, configured_cases
+    if configured_cases(policy):
+        challenge_names.add("agent_contract")
+        challenge_names |= {"baseline:agent_"+metric for key,metric in COMPARISONS.items() if key in policy["comparison"]}
     if "external_eval" in policy:
         challenge_names.add("external_quality")
     challenge_names |= {"resilience:" + d["id"] for d in policy["resilience"]}

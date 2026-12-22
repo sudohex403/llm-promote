@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "llm-promote"
-version = "0.15.0"
+version = "0.16.0"
 description = "CLI-first SRE release, SLO, cost, regression, and independently verified failover gate for AI apps"
 readme = "README.md"
 requires-python = ">=3.10"
