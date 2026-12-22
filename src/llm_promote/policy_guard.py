@@ -135,7 +135,32 @@ def compare_policies(old, new):
         if not _same(a.get("body", MISSING), b.get("body", MISSING)):
             add(path+".body", "review", "Request fixture changed; content not included")
         assertions(path+".assertions", a["assertions"], b["assertions"])
-        other(path,a,b,{"id","critical","body","assertions"})
+        agent_a, agent_b = a.get("agent_contract"), b.get("agent_contract")
+        label = path + ".agent_contract"
+        if agent_a is not None and agent_b is None:
+            add(label, "weakened", "Agent contract removed")
+        elif agent_a is None and agent_b is not None:
+            add(label, "review", "New agent evidence contract; review and recapture baseline")
+        elif agent_a is not None and agent_b is not None:
+            from .agent_contract import LIMITS
+            limits(label, {k:v for k,v in agent_a.items() if k in LIMITS},
+                   {k:v for k,v in agent_b.items() if k in LIMITS})
+            for key in ("required_tools", "forbidden_tools"):
+                set_change(label+"."+key, agent_a.get(key, []), agent_b.get(key, []))
+            x,y = agent_a.get("allowed_tools"), agent_b.get("allowed_tools")
+            if x is None and y is not None:
+                add(label+".allowed_tools", "strengthened", "Tool allowlist added")
+            elif x is not None and y is None:
+                add(label+".allowed_tools", "weakened", "Tool allowlist removed")
+            elif x is not None and y is not None:
+                if set(y)-set(x):
+                    add(label+".allowed_tools", "weakened", "Tool allowlist expanded")
+                if set(x)-set(y):
+                    add(label+".allowed_tools", "strengthened", "Tool allowlist narrowed")
+                if set(x)==set(y) and not _same(x,y):
+                    add(label+".allowed_tools", "review", "Tool allowlist representation changed")
+            other(label,agent_a,agent_b, set(LIMITS)|{"required_tools","forbidden_tools","allowed_tools"})
+        other(path,a,b,{"id","critical","body","assertions","agent_contract"})
 
     def drill(path,a,b):
         keys={"max_latency_ms","max_cost_per_1k_usd"}
@@ -206,6 +231,9 @@ def strict_doctor(p, *, capture_baseline=False, baseline=None, baseline_sha=None
             required.add("max_"+metric+"_increase_pct")
     if "max_cost_per_1k_usd" in p["thresholds"]:
         required.add("max_cost_increase_pct")
+    if any("agent_contract" in c for c in p["cases"]):
+        from .agent_contract import COMPARISONS
+        required.update(COMPARISONS)
     for k in sorted(required-set(p["comparison"])):
         issue("missing_comparison","Configure comparison."+k)
     for k in sorted({"max_http_requests","max_duration_s"}-set(p.get("execution",{}))):

@@ -76,6 +76,10 @@ def absolute_gates(p, samples):
                                 ("max_cost_per_1k_usd", "cost_per_1k_usd", "inference_cost")]:
         if conf in t:
             gates.append(_limit(name, m[metric], t[conf]))
+    from .agent_contract import gate as agent_gate
+    agent = agent_gate(p, samples)
+    if agent is not None:
+        gates.append(agent)
     return gates
 
 
@@ -139,6 +143,9 @@ def validated_baseline(path, p, revision, expected_sha=None, expected_revision=N
     old_revision = identifier(b["revision"], "baseline revision")
     if old_revision == revision or (expected_revision and old_revision != expected_revision):
         raise PolicyError("Baseline revision does not match expected prior candidate")
+    if "deployment_manifest" in b:
+        from .deployment_manifest import verify_record
+        verify_record(b["deployment_manifest"], old_revision)
     gates = b["gates"]
     if not isinstance(gates, list) or not gates or any(not isinstance(g, dict) or g.get("passed") is not True for g in gates):
         raise PolicyError("Baseline missing passing gate evidence")
@@ -184,6 +191,20 @@ def relative_gates(p, samples, base):
         old_cases, new_cases = per_case(base["samples"]), per_case(samples)
         for k, a in sorted(old_cases.items()):
             gates.append(_limit("baseline:case:" + k, 100 * (a - new_cases[k]), comparison["max_case_drop_pp"]))
+    from .agent_contract import COMPARISONS, totals
+    if set(comparison) & set(COMPARISONS):
+        a, b = totals(p, base["samples"]), totals(p, samples)
+        for key, metric in COMPARISONS.items():
+            if key not in comparison:
+                continue
+            x, y = a[metric], b[metric]
+            name = "baseline:agent_" + metric
+            if x is None or y is None:
+                gates.append(_gate(name, False, "Comparable application-reported agent measurement unavailable"))
+            elif x == 0:
+                gates.append(_gate(name, y == 0, "Zero baseline: any positive increase blocks"))
+            else:
+                gates.append(_limit(name, 100*(y-x)/x, comparison[key]))
     return gates
 
 
@@ -191,6 +212,8 @@ def verify_drill(drill, s, nonce, evidence):
     detail = []
     if not s["passed"]:
         detail.append("application response or assertions failed")
+    if "agent_evidence" in s and not s["agent_evidence"]["passed"]:
+        detail.append("application-reported agent contract failed")
     if s["latency_ms"] > drill["max_latency_ms"]:
         detail.append("drill latency exceeded limit")
     if "max_cost_per_1k_usd" in drill:
@@ -242,12 +265,13 @@ def run_drill(p, drill):
 
 
 def check_release(p, revision, *, baseline_path=None, baseline_sha=None, baseline_revision=None,
-                  capture_baseline=False, external=None, challenge_suite=None, capture_response_fields=()):
+                  capture_baseline=False, external=None, challenge_suite=None, capture_response_fields=(), deployment_manifest=None):
     from .response_capture import validate_fields
     capture_response_fields = validate_fields(capture_response_fields)
     kwargs = dict(baseline_path=baseline_path, baseline_sha=baseline_sha,
                   baseline_revision=baseline_revision, capture_baseline=capture_baseline,
-                  external=external, challenge_suite=challenge_suite, capture_response_fields=capture_response_fields)
+                  external=external, challenge_suite=challenge_suite, capture_response_fields=capture_response_fields,
+                  deployment_manifest=deployment_manifest)
     if "max_duration_s" in p.get("execution", {}):
         # Validate the conservative request plan before creating a child process.
         from .release_budget import bounded_check
@@ -257,8 +281,10 @@ def check_release(p, revision, *, baseline_path=None, baseline_sha=None, baselin
 
 
 def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, baseline_revision=None,
-                        capture_baseline=False, external=None, challenge_suite=None, capture_response_fields=()):
+                        capture_baseline=False, external=None, challenge_suite=None, capture_response_fields=(), deployment_manifest=None):
     identifier(revision, "revision")
+    from .deployment_manifest import record as manifest_record, changes as manifest_changes
+    manifest = manifest_record(deployment_manifest, revision) if deployment_manifest is not None else None
     qualification = None
     if "qualification" in p:
         if not challenge_suite:
@@ -316,6 +342,13 @@ def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, b
               "drills": drill_results, "baseline_revision": base["revision"] if base else None,
               "baseline_file_sha256": base_sha,
               "status": "PASS" if all(g["passed"] for g in gates) else "BLOCK"}
+    if manifest is not None:
+        result["deployment_manifest"] = manifest
+    if base is not None and (manifest is not None or "deployment_manifest" in base):
+        result["deployment_changes"] = manifest_changes(base.get("deployment_manifest"), manifest)
+    from .agent_contract import configured_cases, totals
+    if configured_cases(p):
+        result["agent_metrics"] = totals(p, samples)
     if qualification is not None:
         result["qualification"] = qualification
     if "execution" in p:

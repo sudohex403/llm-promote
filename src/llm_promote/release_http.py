@@ -138,6 +138,9 @@ def run_sample(target, case, run_index, *, nonce=None, override_url=None, no_ret
             enrich_from_body(row, data, diagnostic_spec)
             diagnostics.append(row)
         sample["failure_diagnostics"] = diagnostics
+    if "agent_contract" in case:
+        from .agent_contract import evaluate
+        sample["agent_evidence"] = evaluate(response, case["agent_contract"], unavailable=error is not None or attempts != 1)
     if capture_response_fields:
         from .response_capture import capture
         sample["captured_fields"] = capture(response, case, capture_response_fields, unavailable=error is not None)

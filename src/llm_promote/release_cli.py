@@ -70,6 +70,11 @@ def add_commands(sub):
     x.add_argument("--config", default="release-slo.yaml")
     x.add_argument("--suite", required=True)
     x.add_argument("--out", required=True)
+    x = sub.add_parser("deployment-manifest", help="Fingerprint declared release components locally (not an attestation)")
+    x.add_argument("--revision", required=True)
+    x.add_argument("--component", action="append", default=[], metavar="COMPONENT=FILE")
+    x.add_argument("--component-digest", action="append", default=[], metavar="COMPONENT=SHA256")
+    x.add_argument("--out", required=True)
     x = sub.add_parser("release-check", help="Evaluate a candidate using the new strict release contract")
     x.add_argument("--config", default="release-slo.yaml")
     x.add_argument("--revision", default=os.environ.get("GITHUB_SHA", ""))
@@ -78,6 +83,7 @@ def add_commands(sub):
     x.add_argument("--baseline-revision")
     x.add_argument("--capture-baseline", action="store_true")
     x.add_argument("--eval-report")
+    x.add_argument("--deployment-manifest", help="Optional caller-declared component fingerprints for this revision")
     x.add_argument("--challenge-suite", help="Pinned offline negative-control suite; qualification precedes live requests")
     x.add_argument("--capture-response-field", action="append", default=[], metavar="POINTER",
                    help="Opt in to private diagnostic evidence for up to four explicit scalar JSON fields; repeat flag for each. Not for sensitive workloads.")
@@ -105,7 +111,7 @@ def add_commands(sub):
     x.add_argument("--out", default="synthetic-benchmark.json")
 
 
-NEW_COMMANDS = {"release-init", "doctor", "release-check", "release-evidence", "fault-proxy", "release-benchmark", "qualify", "qualify-mutations", "policy-diff"}
+NEW_COMMANDS = {"release-init", "doctor", "release-check", "release-evidence", "fault-proxy", "release-benchmark", "qualify", "qualify-mutations", "policy-diff", "deployment-manifest"}
 
 
 def write_new(path, data):
@@ -140,6 +146,35 @@ def to_markdown(report):
         for row in report["failure_diagnostics_summary"]:
             lines.append(f"| {row['scope']} | {row['observed_category']} | "
                          f"{row['application_reported_category']} | {row['failed_attempts']} |")
+    if "agent_metrics" in report:
+        a = report["agent_metrics"]
+        lines.extend(["", "## Agent contract evidence (application-reported)",
+                      "Not independent tracing or runtime authorization. Missing or incomplete evidence blocks configured checks.",
+                      f"Coverage: {a['measured_samples']}/{a['samples']} configured samples.",
+                      "", "| Metric | Total |", "| --- | ---: |"])
+        for k in ("tool_calls", "model_calls", "total_tokens"):
+            value = a[k] if a[k] is not None else "unavailable"
+            lines.append(f"| {k} | {value} |")
+        from collections import Counter
+        violations = Counter(v for sample in report["samples"]
+                             for v in sample.get("agent_evidence", {}).get("violations", []))
+        if violations:
+            lines.extend(["", "| Violation | Samples |", "| --- | ---: |"])
+            for key,count in sorted(violations.items()):
+                lines.append(f"| {key} | {count} |")
+    if "deployment_manifest" in report:
+        lines.extend(["", "## Declared deployment fingerprints (not verified deployment identity)",
+                      "Manifest SHA-256: " + report["deployment_manifest"]["manifest_sha256"]])
+        for key,value in sorted(report["deployment_manifest"]["components"].items()):
+            lines.append(f"- {key}: `{value}`")
+    if "deployment_changes" in report:
+        change = report["deployment_changes"]
+        lines.extend(["", "Declared component comparison: " + change["status"]])
+        if change["components"]:
+            lines.extend(["", "| Component | Status |", "| --- | --- |"])
+            for row in change["components"]:
+                lines.append(f"| {row['component']} | {row['status']} |")
+        lines.append("Fingerprints are supplied by the caller; a change does not establish regression causality.")
     return "\n".join(lines) + "\n"
 
 
@@ -175,6 +210,12 @@ def run_command(args):
                     detail+=f" ({row['old']} -> {row['new']})"
                 print(f"{row['classification'].upper()}: {row['path']}: {detail}")
             return 0 if result["status"]=="PASS" else 1
+        if args.command == "deployment-manifest":
+            from .deployment_manifest import create_manifest
+            manifest = create_manifest(args.revision, args.component, args.component_digest)
+            write_new(args.out, json.dumps(manifest, indent=2, allow_nan=False) + "\n")
+            print("Saved caller-declared release fingerprints (not independent attestation):", args.out)
+            return 0
         policy = load_policy(args.config)
         if args.command == "qualify-mutations":
             from .policy_mutations import qualify_mutations
@@ -246,7 +287,8 @@ def run_command(args):
                                    baseline_sha=args.baseline_sha256, baseline_revision=args.baseline_revision,
                                    capture_baseline=args.capture_baseline,
                                    external=read_json(args.eval_report) if args.eval_report else None,
-                                   challenge_suite=args.challenge_suite, capture_response_fields=args.capture_response_field)
+                                   challenge_suite=args.challenge_suite, capture_response_fields=args.capture_response_field,
+                                   deployment_manifest=read_json(args.deployment_manifest) if args.deployment_manifest else None)
             from .response_capture import evidence_markdown, split_evidence, write_private
             evidence = split_evidence(result)
             if evidence is not None:

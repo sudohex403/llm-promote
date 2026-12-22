@@ -1,4 +1,4 @@
-# llm-promote — v0.15.0 (experimental)
+# llm-promote — v0.16.0 (experimental)
 
 A lightweight, policy-driven release readiness check for AI-powered HTTP applications. Run a representative workload against a staged candidate, enforce quality and operational limits, compare with a known-good release, and return a machine-readable promotion decision.
 
@@ -255,6 +255,22 @@ It stores reports in a fresh `baseline-report/v015-policy-*/` directory and chec
 - Redacted JSON/Markdown release reports: no raw prompt bodies, response bodies, credential values or upstream HTTP error bodies in the new report format. Case IDs and assertion paths appear in evidence; do not place confidential data there.
 - Optional [execution budgets](EXECUTION_BUDGET.md) reject over-budget HTTP plans before live requests and enforce a local checker subprocess deadline. They do not cap upstream provider billing or cancel already-dispatched work.
 - Composite GitHub Action template and self-contained CI validation workflow; no mandatory hosted platform.
+
+## Validate agent workflows and record release changes (optional)
+
+An AI agent may give the right answer while calling the wrong tool or consuming more model calls and tokens. Configure a per-case `agent_contract` to enforce required successful tools, allowed/forbidden tools, call/error counts and token limits as a separate hard release gate. Optional baseline comparisons catch relative increases in total tool calls, model calls and tokens, even when absolute limits pass.
+
+The application must return a bounded, truthful evidence summary. It is **application-reported**, not independent tracing or runtime authorization. Missing, malformed or retried evidence blocks configured checks. The regular report contains redacted counters and violation codes, not raw tool events.
+
+The optional `deployment-manifest` command creates caller-declared component fingerprints for a release revision (model, prompt, retrieval, workflow, infrastructure, artifact). When provided to `release-check`, the report compares them with the baseline. This helps reviewers see declared changes; hashes do not verify the remote deployment or prove root cause.
+
+Run the 13-scenario local synthetic demo, which requires no model or AWS credentials:
+
+```bash
+python examples/v016_agent_demo.py
+```
+
+See [agent release validation and deployment fingerprints](AGENT_RELEASE_VALIDATION.md) for the JSON and YAML contracts, usage, trust limits and examples. Adding an agent contract requires an approved new baseline; existing non-agent contracts remain compatible.
 
 ## CI integration and examples
 

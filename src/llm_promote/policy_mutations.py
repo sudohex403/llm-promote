@@ -143,6 +143,12 @@ def qualify_mutations(p,suite_path):
             response=_mutate(good[cid]["response"],pointer)
             run("missing_cost",{"case_overrides":[{"case_id":cid,"runs":[0],"response":response}]},expected,
                 changed_case=cid,pointer=pointer)
+        from .agent_contract import configured_cases, COMPARISONS
+        for cid,contract in configured_cases(p).items():
+            response=_mutate(good[cid]["response"],contract["evidence_pointer"])
+            targets={"agent_contract"}|{"baseline:agent_"+metric for key,metric in COMPARISONS.items() if key in p["comparison"]}
+            run("missing_agent_evidence",{"case_overrides":[{"case_id":cid,"runs":[0],"response":response}]},targets,
+                changed_case=cid,pointer=contract["evidence_pointer"])
         for did,drill in drills.items():
             ev={"schema_version":1,"fault":drill["fault"],"nonce":"MATCH","events":["primary_fault"]}
             run("missing_fallback_success",{"drill_overrides":{did:{"evidence":ev}}},{"resilience:"+did})
