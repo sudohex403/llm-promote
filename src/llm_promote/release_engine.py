@@ -242,10 +242,12 @@ def run_drill(p, drill):
 
 
 def check_release(p, revision, *, baseline_path=None, baseline_sha=None, baseline_revision=None,
-                  capture_baseline=False, external=None, challenge_suite=None):
+                  capture_baseline=False, external=None, challenge_suite=None, capture_response_fields=()):
+    from .response_capture import validate_fields
+    capture_response_fields = validate_fields(capture_response_fields)
     kwargs = dict(baseline_path=baseline_path, baseline_sha=baseline_sha,
                   baseline_revision=baseline_revision, capture_baseline=capture_baseline,
-                  external=external, challenge_suite=challenge_suite)
+                  external=external, challenge_suite=challenge_suite, capture_response_fields=capture_response_fields)
     if "max_duration_s" in p.get("execution", {}):
         # Validate the conservative request plan before creating a child process.
         from .release_budget import bounded_check
@@ -255,7 +257,7 @@ def check_release(p, revision, *, baseline_path=None, baseline_sha=None, baselin
 
 
 def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, baseline_revision=None,
-                        capture_baseline=False, external=None, challenge_suite=None):
+                        capture_baseline=False, external=None, challenge_suite=None, capture_response_fields=()):
     identifier(revision, "revision")
     qualification = None
     if "qualification" in p:
@@ -288,8 +290,13 @@ def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, b
     tasks = [(c, i) for c in p["cases"] for i in range(p["sampling"]["runs_per_case"])]
     started = time.time()
     with concurrent.futures.ThreadPoolExecutor(max_workers=p["sampling"]["concurrency"]) as pool:
-        futures = [pool.submit(run_sample, p["target"], c, i) for c, i in tasks]
+        options = {"capture_response_fields": capture_response_fields} if capture_response_fields else {}
+        futures = [pool.submit(run_sample, p["target"], c, i, **options) for c, i in tasks]
         samples = [f.result() for f in futures]
+    evidence = None
+    if capture_response_fields:
+        evidence = [{"case_id": sample["case_id"], "run": sample["run"], "passed": sample["passed"],
+                     "fields": sample.pop("captured_fields")} for sample in samples]
     gates = absolute_gates(p, samples)
     if external_gate is not None:
         gates.append(external_gate)
@@ -318,5 +325,7 @@ def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, b
             "planned_max_http_requests": planned_http_requests(p),
             "scope": "gate-originated HTTP attempts including drill evidence; not upstream billing",
         }
+    if evidence is not None:
+        result["response_evidence"] = evidence
     result["integrity_sha256"] = digest(result)
     return result

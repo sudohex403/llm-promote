@@ -1,4 +1,4 @@
-# llm-promote — v0.12.0 (experimental)
+# llm-promote — v0.13.0 (experimental)
 
 A lightweight, policy-driven release readiness check for AI-powered HTTP applications. Run a representative workload against a staged candidate, enforce quality and operational limits, compare with a known-good release, and return a machine-readable promotion decision.
 
@@ -144,6 +144,23 @@ llm-promote release-check --revision candidate-revision \
 ```
 
 Exit codes: `0` means configured checks passed, `1` means blocked, and `2` means a configuration, evidence, or execution setup error. Baseline capture is explicitly labeled and is **not** a candidate approval. Report directories cannot be reused without removing their old reports; protect stored baselines in trusted CI artifact storage. Optionally use `--baseline-sha256` from an independently trusted file hash.
+
+### Optional private response evidence
+
+A failing assertion tells you which field was incorrect, but ordinary reports intentionally do not retain response values. For approved synthetic or non-sensitive staging workloads only, opt in to selected scalar fields:
+
+```bash
+llm-promote release-check --config release-slo.yaml --revision candidate-rev \
+  --baseline baseline-report/report.json --out candidate-private-report \
+  --capture-response-field /answer --capture-response-field /citation
+```
+
+Use explicit JSON pointers matching your application's response. Repeat the flag up to four times. The same flag can be used with `--capture-baseline` to retain baseline values for later inspection. An older baseline without capture remains compatible; missing historical values cannot be recovered.
+
+Two separate files, `response-evidence.json` and `response-evidence.md`, show the exact scalar values observed for each normal sample and the expected value when an exact `equals` assertion exists. JSON null, missing fields, non-scalar fields, values over 256 serialized ASCII bytes and unavailable HTTP/JSON responses are distinguished. The ordinary reports and console remain value-free. No extra requests, changes to gate thresholds, or added runtime dependencies. Fault-drill and upstream error bodies are not captured.
+
+**Privacy:** explicit CLI opt-in only. Values may contain secrets, personal data or proprietary content even when bounded. Do not enable for sensitive workloads or upload diagnostic files to public CI artifacts. Use a restricted local directory and retention policy. POSIX files are created with owner-only permissions; Windows uses inherited directory ACLs. The evidence digest links the private diagnostics to the redacted release report for consistency, not authentication or independent attestation.
+
 
 ## Features
 
