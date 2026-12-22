@@ -27,3 +27,16 @@ For future entries, record the version, test mode (mock, local harness, or live 
 
 - Added pinned, offline Gate Qualification to exercise actual configured release gates against explicit known-good/bad controls. Strict local fixture qualified 11/11 configured challengeable gates; a deliberately weakened keyword-only assertion caused qualification to block with 8/11 covered. These are controlled synthetic results, not proof of industry-first novelty, cloud deployment readiness, competitor performance, adoption, or legal authorship.
 - See `benchmarks/qualification-pass.json`, `benchmarks/qualification-block.json`, and `docs/V1_ACCEPTANCE.md`. Stable public release remains on hold.
+
+
+## December 21, 2026 — v0.17.0 experimental distribution
+
+Maintainer-reported evidence (not an external evaluation):
+
+- Release hardening merged in PR #8, main commit `8978832`; maintainer reports checks completed.
+- Wheel/sdist built; both passed Twine validation. Latest dependency audit found no known vulnerabilities among audited packages; the unpublished project itself was skipped at that time. Secret scan reported no leaks across scanned commits. These checks do not certify security.
+- PyPI installation returned v0.17.0 (80 KB wheel transfer) and PyYAML. The maintainer ran the installed CLI outside the repository: version/help succeeded and the seven local synthetic benchmark outcomes matched.
+- Earlier controlled local Ollama and AWS ECS/Bedrock experiments exercised model/prompt/retrieval/agent/infra variations; latest cloud scenarios caught seeded operational regressions while normal quality remained correct. See [case study](docs/AWS_SANDBOX_CASE_STUDY.md). The cloud test preceded final workflow hardening.
+- [PyPI](https://pypi.org/project/llm-promote/0.17.0/) · [PR #8](https://github.com/sudohex403/llm-promote/pull/8)
+
+No independent evaluation, upstream adoption, production usage or measurable external benefit is documented at this milestone. Maintain the external adoption table separately; do not count maintainer installs, invited tests or download volume as adoption.

@@ -50,17 +50,21 @@ flowchart TD
 ```
 ## Quick start without API keys
 
-Requires Python 3.10+. This distribution is source-installable; public PyPI and GitHub Marketplace publication have not yet been completed.
+Requires Python 3.10+. Install the experimental v0.17.0 release from PyPI in a fresh virtual environment:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -e ".[dev]"
+python -m pip install llm-promote==0.17.0
 llm-promote --version
 llm-promote release-benchmark --out synthetic-benchmark.json
 ```
 
-The benchmark starts local HTTP fixtures and independently observed fault paths. It should accept the healthy candidate and reject intentionally broken quality, latency, cost, relative cost, HTTP-error, and false-recovery scenarios. It does not contact a real model or establish production performance.
+The benchmark uses local HTTP fixtures. Expected: one healthy candidate PASS and six intentionally defective candidates BLOCK. No model, API key, Docker or cloud account is required for this exercise. A successful benchmark means the expected decisions matched, not that the tool is production-certified.
+
+- [Five-minute quick start (Windows, Linux/macOS)](docs/QUICKSTART.md)
+- [Controlled AWS sandbox case study](docs/AWS_SANDBOX_CASE_STUDY.md)
+- [Evaluate it on your own safe test application](docs/EVALUATE.md)
+
+To work on the source rather than the installed distribution, clone the repository and run `python -m pip install -e ".[dev]"` from a virtual environment at the repository root.
 
 Existing users can continue using `init`, `check`, `demo`, and `chaos-server` with the original `ai-slo.yaml`. The legacy evaluator and reference harness are unchanged. See [legacy documentation](README-legacy.md).
 
@@ -297,7 +301,7 @@ See [promotion integrity](PROMOTION_INTEGRITY.md) for the complete optional work
 
 The new release gate evaluates only the specified workload and thresholds. A pass is not a guarantee of general safety, lack of hallucinations, compliant handling of sensitive data, or production readiness. Native cloud SDK adapters, streaming, full schema/semantic evals, general agent trajectory testing, signed attestations and live production deployment benchmarks are outside this release. Runtime tracing and billing systems remain complementary. The local fault proxy requires deliberate staging routing/correlation, not arbitrary automatic fault injection.
 
-No external adoption, third-party comparative performance benchmark, public package availability, or remote CI success is established by the local tests. The 0.11.0 Gate Qualification feature is an experimental differentiator; it is not a world-first priority claim. Use trusted code and scoped staging credentials in a restricted environment; never run live gates on unreviewed public PR code. The legacy staging workflow is manual, restricted to reviewed `main`, and opt-in via `LLMP_LEGACY_STAGING_READY=true`. Configure the protected `llmp-staging` environment before enabling it. Public pull requests run only self-contained tests.
+No independent external adoption or third-party comparative performance benchmark is established. The controlled AWS sandbox results are maintainer-run; local tests do not establish production readiness. The 0.11.0 Gate Qualification feature is an experimental differentiator; it is not a world-first priority claim. Use trusted code and scoped staging credentials in a restricted environment; never run live gates on unreviewed public PR code. The legacy staging workflow is manual, restricted to reviewed `main`, and opt-in via `LLMP_LEGACY_STAGING_READY=true`. Configure the protected `llmp-staging` environment before enabling it. Public pull requests run only self-contained tests.
 
 ## License
 
