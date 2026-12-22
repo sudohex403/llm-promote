@@ -289,14 +289,15 @@ See [promotion integrity](PROMOTION_INTEGRITY.md) for the complete optional work
 - [Ollama-style example](examples/ollama-release.yaml)
 - [Bedrock-backed application example](examples/bedrock-backed-app.yaml) (application API, not direct Bedrock API; unverified cloud recipe)
 - [Staging fault drill example](examples/fault-drill.yaml)
-- [Composite Action](action.yml) — after the source repository is published, reference an immutable reviewed commit. See the trusted workflow example in the integration guide.
+- [Composite Action](action.yml) — reference a reviewed immutable commit; optionally pass a deployment manifest for promotion receipt creation. See the trusted workflow example in the integration guide.
+- [Security](SECURITY.md) and [Release notes](CHANGELOG.md).
 - [Verified impact log](EVIDENCE_LOG.md) and [contribution guidance](CONTRIBUTING.md).
 
 ## What this does not prove
 
 The new release gate evaluates only the specified workload and thresholds. A pass is not a guarantee of general safety, lack of hallucinations, compliant handling of sensitive data, or production readiness. Native cloud SDK adapters, streaming, full schema/semantic evals, general agent trajectory testing, signed attestations and live production deployment benchmarks are outside this release. Runtime tracing and billing systems remain complementary. The local fault proxy requires deliberate staging routing/correlation, not arbitrary automatic fault injection.
 
-No external adoption, third-party comparative performance benchmark, public package availability, or remote CI success is established by the local tests. The 0.11.0 Gate Qualification feature is an experimental differentiator; it is not a world-first priority claim. Use trusted code and scoped staging credentials in a restricted environment; never run live gates on unreviewed public PR code. The original legacy staging workflow is opt-in via the repository variable `LLMP_LEGACY_STAGING_READY`.
+No external adoption, third-party comparative performance benchmark, public package availability, or remote CI success is established by the local tests. The 0.11.0 Gate Qualification feature is an experimental differentiator; it is not a world-first priority claim. Use trusted code and scoped staging credentials in a restricted environment; never run live gates on unreviewed public PR code. The legacy staging workflow is manual, restricted to reviewed `main`, and opt-in via `LLMP_LEGACY_STAGING_READY=true`. Configure the protected `llmp-staging` environment before enabling it. Public pull requests run only self-contained tests.
 
 ## License
 

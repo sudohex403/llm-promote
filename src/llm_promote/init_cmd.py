@@ -55,15 +55,21 @@ eval_cases:
 STARTER_WORKFLOW_YML = """name: AI Promotion Gate
 
 on:
-  pull_request:
-    branches: [main]
+  workflow_dispatch:
 
+permissions:
+  contents: read
 jobs:
   slo-gate:
+    # Opt in only for reviewed main and a protected staging environment.
+    if: github.ref == 'refs/heads/main' && vars.LLMP_LEGACY_STAGING_READY == 'true'
+    environment: llmp-staging
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install llm-promote
@@ -76,7 +82,8 @@ jobs:
         run: llm-promote check --config ai-slo.yaml --env staging --runs 2 --markdown-out gate-report.md --json-out gate-report.json --trace-out trace.jsonl
       - name: Append report to job summary
         if: always()
-        run: cat gate-report.md >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          if [[ -f gate-report.md ]]; then cat gate-report.md >> "$GITHUB_STEP_SUMMARY"; fi
 """
 
 MOCK_DEMO_WORKFLOW_YML = """name: Mock Simulation Demo
@@ -84,12 +91,16 @@ MOCK_DEMO_WORKFLOW_YML = """name: Mock Simulation Demo
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
 jobs:
   mock-sim:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
           python-version: "3.12"
       - name: Install llm-promote

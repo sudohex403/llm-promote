@@ -108,7 +108,7 @@ The ledger stores only bounded in-memory event identities (4,096 entries, 128 ev
 The root composite Action prepares llm-promote directly from the checked-out action source (no PyPI publication is required). A future adopter can reference the published repository at a reviewed immutable commit. The following is an illustrative step **after a trusted workflow has deployed the actual candidate and retrieved a trusted baseline**:
 
 ```yaml
-- uses: actions/setup-python@v5
+- uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
   with:
     python-version: '3.12'
 - uses: sudohex403/llm-promote@REPLACE_WITH_REVIEWED_COMMIT_SHA
@@ -116,16 +116,18 @@ The root composite Action prepares llm-promote directly from the checked-out act
     APP_AUTHORIZATION: ${{ secrets.STAGING_AUTHORIZATION }}
   with:
     config: release-slo.yaml
-    revision: ${{ github.sha }}
+    revision: ${{ vars.STAGED_DEPLOYMENT_REVISION }}
     baseline: trusted-baseline/report.json
     baseline-sha256: ${{ vars.APPROVED_BASELINE_SHA256 }}
     baseline-revision: ${{ vars.APPROVED_BASELINE_REVISION }}
     output-directory: candidate-report
+    # Optional; include this when the trusted promotion process requires a receipt.
+    # deployment-manifest: candidate-manifest.json
 # Use a separate artifact-upload step if retention is required.
 # Deploy only after this action succeeds, never after baseline capture.
 ```
 
-Adjust the action repository path once published. Pin source and use protected deployment credentials; do not expose them to unreviewed pull requests. Explicitly bind the revision to the actual deployed build. The included `release-contract-tests.yml` runs no-paid-API tests on Python 3.10/3.12 and attempts a wheel build/install in CI. These remote workflows have not yet run as part of this local distribution review. The legacy source workflow remains present but its live staging job is opt-in via repository variable `LLMP_LEGACY_STAGING_READY=true`.
+Adjust the action repository path once published. Pin source and use protected deployment credentials; do not expose them to unreviewed pull requests. Explicitly bind the revision to the actual deployed build. The included `release-contract-tests.yml` runs no-paid-API tests on Python 3.10/3.12 and attempts a wheel build/install in CI. These remote workflows have not yet run as part of this local distribution review. The optional `deployment-manifest` input forwards the caller-declared manifest to release-check. Generate it from the trusted staged release and use the separate receipt commands described in [PROMOTION_INTEGRITY.md](../PROMOTION_INTEGRITY.md); the composite Action does not issue receipts or deploy. The legacy source live staging job is manual, restricted to reviewed main, and opt-in via `LLMP_LEGACY_STAGING_READY=true`. Configure a protected `llmp-staging` environment with scoped credentials and approval controls before enabling it. Never configure live staging credentials for public PR jobs.
 
 ## Compatibility and boundaries
 

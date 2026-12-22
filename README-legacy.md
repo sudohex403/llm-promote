@@ -225,10 +225,10 @@ For a working example, see [the local failover harness](src/llm_promote/failover
 ## GitHub Actions Workflows
 
 - `.github/workflows/ci-tests.yml` — Runs `pytest -v`, `python -m build`, and `llm-promote demo` on push/PR.
-- `.github/workflows/promote-gate.yml` — Runs a live `llm-promote check` against staging on pull requests to `main`, writes Markdown/JSON/JSONL output files, and appends the Markdown report to the job summary. It does not upload persistent artifacts or deploy the application.
+- `.github/workflows/promote-gate.yml` — Runs a live `llm-promote check` against staging only on manual dispatch of reviewed `main` when `LLMP_LEGACY_STAGING_READY=true` and the protected `llmp-staging` environment is configured, writes Markdown/JSON/JSONL output files, and appends the Markdown report to the job summary. It does not upload persistent artifacts or deploy the application.
 - `.github/workflows/mock-demo.yml` — Manual (`workflow_dispatch`) mock simulation dry-run.
 
-**Before enabling the live promotion workflow:** The provided sample policy points to localhost services that are not started by the workflow. Modify the workflow and policy for reachable staging services, configure GitHub secrets, and run live gates only on trusted code with scoped credentials. For public or forked PRs, prefer the self-contained CI workflow; do not expose sensitive staging credentials to unreviewed PR code. Disable the live workflow until your staging integration is ready. Make a validated gate a required deployment check in your own pipeline if you want it to block promotion. The example workflows assume the llm-promote source package is present in the repository (`pip install -e .`).
+**Before enabling the live promotion workflow:** The provided sample policy points to localhost services that are not started by the workflow. Modify the workflow and policy for reachable staging services, configure environment-scoped GitHub secrets and appropriate environment protections, and run live gates only on trusted code with scoped credentials. For public or forked PRs, prefer the self-contained CI workflow; do not expose sensitive staging credentials to unreviewed PR code. Disable the live workflow until your staging integration is ready. Make a validated gate a required deployment check in your own pipeline if you want it to block promotion. The example workflows assume the llm-promote source package is present in the repository (`pip install -e .`).
 
 ---
 
