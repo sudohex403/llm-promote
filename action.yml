@@ -22,6 +22,9 @@ inputs:
   challenge-suite:
     description: 'Pinned offline qualification suite, when required by policy'
     default: ''
+  deployment-manifest:
+    description: 'Optional caller-declared manifest for this candidate revision; required for a promotion receipt'
+    default: ''
   output-directory:
     description: 'New output directory for JSON and Markdown reports'
     default: release-report
@@ -46,6 +49,7 @@ runs:
         BASELINE_REVISION: ${{ inputs.baseline-revision }}
         EVAL_PATH: ${{ inputs.eval-report }}
         CHALLENGE_PATH: ${{ inputs.challenge-suite }}
+        MANIFEST_PATH: ${{ inputs.deployment-manifest }}
         OUTPUT_PATH: ${{ inputs.output-directory }}
         BASELINE_CAPTURE: ${{ inputs.capture-baseline }}
       run: |
@@ -56,6 +60,7 @@ runs:
         if [[ -n "$BASELINE_REVISION" ]]; then args+=(--baseline-revision "$BASELINE_REVISION"); fi
         if [[ -n "$EVAL_PATH" ]]; then args+=(--eval-report "$EVAL_PATH"); fi
         if [[ -n "$CHALLENGE_PATH" ]]; then args+=(--challenge-suite "$CHALLENGE_PATH"); fi
+        if [[ -n "$MANIFEST_PATH" ]]; then args+=(--deployment-manifest "$MANIFEST_PATH"); fi
         case "$BASELINE_CAPTURE" in
           true) args+=(--capture-baseline);;
           false) ;;

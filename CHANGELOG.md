@@ -1,0 +1,25 @@
+# Changelog
+
+## 0.17.0 — Initial public experimental release candidate
+
+This is a cumulative release candidate, not a claim of production certification.
+
+- Policy-driven HTTP release checks for quality, critical cases, latency,
+  errors, cost, baseline regression, and controlled fallback.
+- Offline policy qualification, external JUnit evidence, protected policy diff
+  and mutation checks.
+- Opt-in selected-response evidence, exact typed equivalent answers,
+  bounded request/deadline controls, and categorized failure diagnostics.
+- Optional agent contracts and comparison of tool calls, model calls, and
+  tokens, plus caller-declared deployment component fingerprints.
+- Optional time-limited authenticated promotion receipts that bind trusted
+  candidate results to an expected deployment intent and immutable artifact.
+- Lightweight Python CLI with PyYAML as its sole declared runtime dependency.
+- CI security hardening: restricted legacy live workflow, immutable action
+  references, read-only repository token scopes, no persisted checkout
+  credentials, and optional deployment-manifest input for the composite Action.
+
+Local and controlled sandbox validation exercise representative scenarios;
+these are not evidence of independent adoption or general production readiness.
+See the README for scope and limitations. The legacy check and demo remain
+available.
