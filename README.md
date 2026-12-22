@@ -1,4 +1,4 @@
-# llm-promote — v0.14.0 (experimental)
+# llm-promote — v0.15.0 (experimental)
 
 A lightweight, policy-driven release readiness check for AI-powered HTTP applications. Run a representative workload against a staged candidate, enforce quality and operational limits, compare with a known-good release, and return a machine-readable promotion decision.
 
@@ -200,6 +200,48 @@ python examples/v014_local_demo.py
 ```
 
 It writes the baseline and four candidates to a fresh `baseline-report/v014-local-*/` directory (five scenarios, 20 samples each). Expected results: baseline PASS; equivalent PASS; wrong answer BLOCK; explicitly reported authorization failure BLOCK; unknown 503 BLOCK. These are loopback fixtures, not production or provider tests.
+
+
+### Protect the release policy before promotion (optional)
+
+Compare a reviewed policy from a protected source with the candidate policy *before* running model requests:
+
+```bash
+llm-promote policy-diff --old approved-policy.yaml --new release-slo.yaml \
+  --old-sha256 "$APPROVED_POLICY_SHA" --out policy-diff.json
+```
+
+The comparator uses normalized policies, so explicitly declaring a default value does not create a false difference. It classifies directional changes (thresholds, comparison limits, sample floors, execution budgets, critical cases, answer allowlist expansions/narrowing, removed assertions, drills, and evidence requirements). Ambiguous changes such as a different request, target endpoint, measurement configuration, qualification pin, assertion value or concurrency require review. The report omits actual prompt bodies, URLs, header names/values, and accepted answer values. Case/drill identifiers and hashed assertion pointers can identify affected tests; do not embed sensitive information in identifiers. A candidate with weakened guardrails, ambiguous changes or invalid sample/execution budgets returns exit 1; unchanged or tightening-only review returns 0; invalid input or a mismatched trusted pin returns 2.
+
+This is a conservative policy-change check, not mathematical proof that a policy is safe. Even a tightening-only PASS can change the release contract and require an explicitly approved new baseline. Do not automatically accept or recapture a baseline to bypass blocked comparisons. A trusted old policy must come from protected CI storage or a protected branch; the optional SHA-256 pin should come from a separate trusted source, not be calculated from an untrusted candidate. Running the command as a required CI step protects against unnoticed changes only if that step, the reference policy, and approval process are protected. Ordinary `release-check` remains compatible; it does not automatically run the new optional policy-diff step.
+
+For a stricter, offline policy-lint profile:
+
+```bash
+llm-promote doctor --strict --config release-slo.yaml \
+  --challenge-suite reviewed-challenges.json \
+  --baseline approved-report/report.json --baseline-sha256 "$APPROVED_BASELINE_SHA" \
+  --baseline-revision approved-revision --revision candidate-revision
+```
+
+Strict doctor requires at least one critical case, at least one exact assertion per case, overall/per-case quality comparisons, relative comparisons for configured absolute latency/cost limits, both HTTP-request and duration execution limits, and passing pinned manual qualification. Non-loopback plaintext HTTP permission is not allowed in this opinionated profile. In candidate mode it verifies the trusted baseline file pin, baseline revision, distinct candidate revision, and passing report/contract evidence. For initial baseline planning use `--capture-baseline` without prior baseline arguments. Strict doctor never sends requests or reads credential environment values, and rejects `--probe`. It is not release approval or proof that thresholds are appropriate to your workload. Optional strict failures do not change the behavior of ordinary `doctor`.
+
+Supplement independently reviewed manual qualification with automatically generated, bounded offline negative controls:
+
+```bash
+llm-promote qualify-mutations --config release-slo.yaml \
+  --suite reviewed-challenges.json --out mutation-report.json
+```
+
+The command requires the existing pinned original suite; it does not rewrite its pin or replace manual qualification. It exercises all-HTTP-failure, wrong and missing exact fields, high latency where reachable, missing cost evidence, missing fallback success, and incorrect external evidence revision when applicable. For an exact field of a critical case, it changes only one sample; for noncritical cases it changes that case's samples and verifies the expected assertion failure even if configured aggregate limits legitimately tolerate it. It verifies the actual gate outcomes against expected targets and reports which required gates were not targeted, including inapplicable/skipped generated scenarios. Mutation PASS also requires manual qualification PASS and all good normal samples passing. The original fixture suite is limited to 256 KiB and at most 64 generated scenarios; exceeding that budget is an explicit error. Raw mutated fixture content is not retained in the report. These deterministic tests check policy enforcement against synthetic fixtures; they do not prove semantic evaluation, resilience or production correctness.
+
+Run a reproducible offline demonstration using the bundled reviewed fixture example:
+
+```bash
+python examples/v015_policy_guard_demo.py
+```
+
+It stores reports in a fresh `baseline-report/v015-policy-*/` directory and checks unchanged/tightened/relaxed/ambiguous policies, strict capture planning, missing baseline authorization, and generated negative controls.
 
 
 ## Features
