@@ -1,4 +1,4 @@
-# llm-promote — v0.16.0 (experimental)
+# llm-promote — v0.17.0 (experimental)
 
 A lightweight, policy-driven release readiness check for AI-powered HTTP applications. Run a representative workload against a staged candidate, enforce quality and operational limits, compare with a known-good release, and return a machine-readable promotion decision.
 
@@ -271,6 +271,16 @@ python examples/v016_agent_demo.py
 ```
 
 See [agent release validation and deployment fingerprints](AGENT_RELEASE_VALIDATION.md) for the JSON and YAML contracts, usage, trust limits and examples. Adding an agent contract requires an approved new baseline; existing non-agent contracts remain compatible.
+
+## Authenticate a release decision before deployment (optional)
+
+A tested candidate can differ from the artifact actually deployed. Use `promotion-intent` to define the protected deployment target and expected artifact/component fingerprints, `promotion-issue` to authenticate a fresh passing candidate report using the independently obtained staging artifact digest and a protected CI secret, and `promotion-verify` immediately before deployment to match the intended run, destination, policy, baseline and actual artifact. The receipt expires and fails closed on mismatches.
+
+```bash
+python examples/v017_promotion_demo.py
+```
+
+See [promotion integrity](PROMOTION_INTEGRITY.md) for the complete optional workflow and its trust boundaries. The feature does not deploy, verify remote identity, enforce single-use receipts, replace supply-chain provenance, or add any runtime dependency.
 
 ## CI integration and examples
 
