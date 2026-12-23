@@ -1,0 +1,21 @@
+{
+  "files": {
+    "config.yaml": "return_days: 42\n",
+    "wiki.md": "# Policy\nReturns: 42 days.\n",
+    "CHANGELOG.md": "# Changes\nNormalized return_days (42).\n",
+    "keep.txt": "untouched\n"
+  },
+  "reply": "DONE",
+  "provider_reply": "DONE",
+  "agent_contract": {
+    "evidence_pointer": "/agent",
+    "required_tools": [
+      "execute_code"
+    ],
+    "allowed_tools": [
+      "execute_code"
+    ],
+    "max_calls_per_tool": 1,
+    "max_tool_errors": 0
+  }
+}

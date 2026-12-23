@@ -1,0 +1,23 @@
+{
+  "files": {
+    "config.yaml": "return_days: 42\n",
+    "wiki.md": "# Policy\nReturns: 42 days.\n",
+    "CHANGELOG.md": "# Changes\nNormalized return_days (42).\n",
+    "keep.txt": "untouched\n"
+  },
+  "reply": "DONE",
+  "provider_reply": "DONE",
+  "agent": {
+    "schema_version": 1,
+    "model_calls": 2,
+    "input_tokens": 100,
+    "output_tokens": 20,
+    "tool_calls": [
+      {
+        "id": "call0",
+        "name": "execute_code",
+        "status": "success"
+      }
+    ]
+  }
+}

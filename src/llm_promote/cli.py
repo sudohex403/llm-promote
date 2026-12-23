@@ -119,6 +119,9 @@ def build_parser() -> argparse.ArgumentParser:
     chaos_cmd.add_argument("--status-code", type=int, default=429)
     chaos_cmd.add_argument("--delay-ms", type=int, default=0)
 
+    agent = subparsers.add_parser("agent-check", help="Check a recorded agent task offline")
+    agent.add_argument("--policy", required=True)
+    agent.add_argument("--record", required=True)
     add_commands(subparsers)
     return parser
 
@@ -126,6 +129,10 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
     from llm_promote.release_cli import NEW_COMMANDS, run_command
+    if args.command == "agent-check":
+        from .agent_check import run
+        return run(args.policy, args.record)
+
     if args.command in NEW_COMMANDS:
         return run_command(args)
 
