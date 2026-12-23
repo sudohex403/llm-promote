@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.18.1 — Packaging correction
+
+The 0.18.0 source archive included a local test environment and benchmark output. This release restricts source archive contents and adds a release file check. CLI behavior is unchanged.
+
 ## 0.18.0 — Offline agent checks (experimental)
 
 - Added `agent-check --policy POLICY.json --record RECORD.json` to evaluate a single recorded task.
