@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "llm-promote"
-version = "0.18.0"
+version = "0.18.1"
 description = "CLI-first SRE release, SLO, cost, regression, and independently verified failover gate for AI apps"
 readme = "README.md"
 requires-python = ">=3.10"
@@ -24,3 +24,15 @@ llm-promote = "llm_promote.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/llm_promote"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src/llm_promote/*.py", "/tests/*.py", "/docs/*.md",
+    "/examples/**", "/benchmarks/**", "/.github/**",
+    "/.gitattributes", "/.gitignore", "/action.yml", "/ai-slo.yaml",
+    "/setup_and_verify.sh", "/pyproject.toml", "/LICENSE",
+    "/README.md", "/README-legacy.md", "/SECURITY.md", "/CHANGELOG.md",
+    "/AGENT_RELEASE_VALIDATION.md", "/PROMOTION_INTEGRITY.md",
+    "/CONTRIBUTING.md", "/EVIDENCE_LOG.md", "/EXECUTION_BUDGET.md",
+    "/scripts/check_dist.py",
+]

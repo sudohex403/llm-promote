@@ -1,4 +1,4 @@
-# llm-promote — v0.18.0 (experimental)
+# llm-promote — v0.18.1 (experimental)
 
 A lightweight, policy-driven release readiness check for AI-powered HTTP applications. Run a representative workload against a staged candidate, enforce quality and operational limits, compare with a known-good release, and return a machine-readable promotion decision.
 
@@ -50,10 +50,10 @@ flowchart TD
 ```
 ## Quick start without API keys
 
-Requires Python 3.10+. For the v0.18.0 source checkout, run `python -m pip install .` in a fresh virtual environment. Once v0.18.0 is on PyPI, you can also install the pinned package below.
+Requires Python 3.10+. For the v0.18.1 source checkout, run `python -m pip install .` in a fresh virtual environment. Once v0.18.1 is on PyPI, you can also install the pinned package below.
 
 ```bash
-python -m pip install llm-promote==0.18.0
+python -m pip install llm-promote==0.18.1
 llm-promote --version
 llm-promote release-benchmark --out synthetic-benchmark.json
 ```
@@ -72,7 +72,7 @@ Existing users can continue using `init`, `check`, `demo`, and `chaos-server` wi
 
 Yes. Imagine an agent that updates a return policy. It writes the right files and replies `DONE`, but runs the same helper twice. If your workflow allows only one call, `agent-check` reports that the task succeeded and the efficiency check failed.
 
-Run these synthetic examples from the v0.18.0 repository root with the CLI installed. They require no API key or cloud account.
+Run these synthetic examples from the v0.18.1 repository root with the CLI installed. They require no API key or cloud account.
 
 ```bash
 llm-promote agent-check --policy examples/agent-check/policy.json --record examples/agent-check/healthy.json
