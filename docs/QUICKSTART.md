@@ -8,13 +8,15 @@ The first exercise below uses controlled local HTTP fixtures (no model, API key,
 
 ## 1. Install in a clean environment
 
+The pinned install below requires v0.18.0 on PyPI. Before publication, use a v0.18.0 checkout and replace `llm-promote==0.18.0` with `.` in the install command.
+
 You need Python 3.10 or newer. Run one of the following from a **new empty directory**.
 
 Windows PowerShell:
 
 ```powershell
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install llm-promote==0.17.0
+.\.venv\Scripts\python.exe -m pip install llm-promote==0.18.0
 .\.venv\Scripts\llm-promote.exe --version
 .\.venv\Scripts\llm-promote.exe release-benchmark --out synthetic-benchmark.json
 ```
@@ -23,14 +25,14 @@ Linux/macOS (bash/zsh):
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install llm-promote==0.17.0
+.venv/bin/python -m pip install llm-promote==0.18.0
 .venv/bin/llm-promote --version
 .venv/bin/llm-promote release-benchmark --out synthetic-benchmark.json
 ```
 
 Installation contacts the configured package index; the benchmark uses only local HTTP services. Choose a new output filename or a new directory when repeating the benchmark to avoid overwriting previous evidence.
 
-Expected version: `0.17.0`.
+Expected version: `0.18.0`.
 
 ## 2. Interpret the seven decisions
 
@@ -52,7 +54,7 @@ The synthetic cost values are test data, not actual API charges. Timing can vary
 
 ## 3. Optional: see the actual request, answer and release report
 
-For a closer look at individual candidate checks, clone the [repository](https://github.com/sudohex403/llm-promote), review the example, and select the v0.17.0 release source (if the tag is not available, select a reviewed corresponding commit). Install the pinned package as above in the clone's own virtual environment.
+For a closer look at individual candidate checks, clone the [repository](https://github.com/sudohex403/llm-promote), review the example, and select the v0.18.0 release source (if the tag is not available, select a reviewed corresponding commit). Install the pinned package as above in the clone's own virtual environment.
 
 From the repository root, run one command:
 

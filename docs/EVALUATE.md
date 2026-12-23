@@ -1,6 +1,6 @@
 # Evaluate LLM-Promote
 
-We welcome candid technical evaluations of the experimental v0.17.0 release. No endorsement, favorable result, star or production access is requested.
+We welcome candid technical evaluations of the experimental v0.18.0 release. No endorsement, favorable result, star or production access is requested.
 
 ## Choose one evaluation
 

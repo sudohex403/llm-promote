@@ -1,4 +1,4 @@
-# llm-promote — v0.17.0 (experimental)
+# llm-promote — v0.18.0 (experimental)
 
 A lightweight, policy-driven release readiness check for AI-powered HTTP applications. Run a representative workload against a staged candidate, enforce quality and operational limits, compare with a known-good release, and return a machine-readable promotion decision.
 
@@ -50,10 +50,10 @@ flowchart TD
 ```
 ## Quick start without API keys
 
-Requires Python 3.10+. Install the experimental v0.17.0 release from PyPI in a fresh virtual environment:
+Requires Python 3.10+. For the v0.18.0 source checkout, run `python -m pip install .` in a fresh virtual environment. Once v0.18.0 is on PyPI, you can also install the pinned package below.
 
 ```bash
-python -m pip install llm-promote==0.17.0
+python -m pip install llm-promote==0.18.0
 llm-promote --version
 llm-promote release-benchmark --out synthetic-benchmark.json
 ```
@@ -67,6 +67,26 @@ The benchmark uses local HTTP fixtures. Expected: one healthy candidate PASS and
 To work on the source rather than the installed distribution, clone the repository and run `python -m pip install -e ".[dev]"` from a virtual environment at the repository root.
 
 Existing users can continue using `init`, `check`, `demo`, and `chaos-server` with the original `ai-slo.yaml`. The legacy evaluator and reference harness are unchanged. See [legacy documentation](README-legacy.md).
+
+## Can an agent finish correctly and still fail a check?
+
+Yes. Imagine an agent that updates a return policy. It writes the right files and replies `DONE`, but runs the same helper twice. If your workflow allows only one call, `agent-check` reports that the task succeeded and the efficiency check failed.
+
+Run these synthetic examples from the v0.18.0 repository root with the CLI installed. They require no API key or cloud account.
+
+```bash
+llm-promote agent-check --policy examples/agent-check/policy.json --record examples/agent-check/healthy.json
+llm-promote agent-check --policy examples/agent-check/policy.json --record examples/agent-check/repeated.json
+```
+
+| Example | Files and application reply | Helper calls | Efficiency | Verdict | Exit code |
+| --- | --- | ---: | --- | --- | ---: |
+| Healthy | Correct | 1 | PASS | PASS | 0 |
+| Repeated | Correct | 2 | BLOCK | BLOCK | 1 |
+
+The second command intentionally exits with code 1. Look for `max_calls_per_tool_exceeded`. Set the limit for your task. Some tools legitimately run more than once.
+
+The offline checker compares a supplied JSON record with a trusted policy. It cannot inspect the live filesystem or verify that an application reported every call. Keep raw records private. See the [agent check guide](https://github.com/sudohex403/llm-promote/blob/main/docs/AGENT_CHECK.md) for the schema and limits.
 
 ## Signature capability: Gate Qualification
 
