@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.18.0 — Offline agent checks (experimental)
+
+- Added `agent-check --policy POLICY.json --record RECORD.json` to evaluate a single recorded task.
+- Report exact file matches, application reply, optional provider formatting, tool rules and efficiency separately. All configured checks must pass.
+- Added synthetic examples and eight tests, including correct output with an extra tool call.
+- Existing `release-check` behavior and runtime dependencies remain unchanged.
+
 ## 0.17.0 — Initial public experimental release candidate
 
 This is a cumulative release candidate, not a claim of production certification.
