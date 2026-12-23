@@ -19,10 +19,16 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install package with dev dependencies
-        run: pip install -e ".[dev]"
+        run: python -m pip install -e ".[dev]" twine
       - name: Run pytest suite (regression + E2E failover)
         run: pytest -v
       - name: Build wheel and sdist
         run: python -m build
+      - name: Verify distribution contents
+        run: python scripts/check_dist.py dist
+      - name: Verify rejection of unexpected source and wheel files
+        run: python tests/verify_dist_controls.py dist
+      - name: Validate package metadata
+        run: python -m twine check --strict dist/*
       - name: Run self-contained CLI demo
         run: llm-promote demo
