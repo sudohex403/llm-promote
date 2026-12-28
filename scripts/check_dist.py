@@ -14,6 +14,8 @@ def require(condition, message):
 folder = Path(sys.argv[1])
 tracked = set(subprocess.check_output(["git", "ls-files", "-z"]).decode().split("\0"))
 tracked.discard("")
+# Repository-only promotional assets are not distributed.
+tracked.discard("benchmark-preview.png")
 source, = folder.glob("llm_promote-*.tar.gz")
 wheel, = folder.glob("llm_promote-*.whl")
 root = source.name[:-7]
