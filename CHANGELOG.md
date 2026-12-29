@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.0 — Release reliability (unreleased)
+
+- Added opt-in JSON field allowlists, bounded Markdown JSON handling and per-field string normalization.
+- Separated transport, parse, assertion and field checks. Added explicit baseline and comparison states.
+- Added per-attempt usage, distinct cost failure reasons, optional tail stability and a configurable p99 minimum.
+- Added advisory calibration, deterministic policy challenges and offline tests. Existing defaults remain strict.
+- See [configuration and migration](docs/RELIABILITY.md).
+
 ## 0.18.1 — Packaging correction
 
 The 0.18.0 source archive included a local test environment and benchmark output. This release restricts source archive contents and adds a release file check. CLI behavior is unchanged.

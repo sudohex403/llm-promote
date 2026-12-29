@@ -94,6 +94,17 @@ def qualify_mutations(p,suite_path):
         # isolated critical-case protection is tested even if aggregate quality passes.
         total=len(baseline)
         for cid,case in cases.items():
+            fields = case.get("response_contract", {}).get("allowed_fields")
+            if fields:
+                extra = copy.deepcopy(good[cid]["response"])
+                if not isinstance(extra, dict):
+                    raise PolicyError("Shape mutation requires a positive object response")
+                roots = {field.split("/")[1] for field in fields}
+                key = next("unexpected_" + str(i) for i in range(len(roots) + 1)
+                           if "unexpected_" + str(i) not in roots)
+                extra[key] = "synthetic"
+                run("unexpected_response_field", {"case_overrides": [
+                    {"case_id": cid, "runs": [0], "response": extra}]}, {"response_contract"}, changed_case=cid)
             exact={**{k:[v] for k,v in case["assertions"].get("equals",{}).items()},
                    **case["assertions"].get("equals_any",{})}
             if not exact:
@@ -117,6 +128,16 @@ def qualify_mutations(p,suite_path):
                     run(kind,{"case_overrides":[{"case_id":cid,"runs":indices,"response":response}]},
                         expected,changed_case=cid,changed_runs=indices,check_sample=True,pointer=field,
                         assertion_kind="equals_any" if field in case["assertions"].get("equals_any",{}) else "equals")
+        if "max_p95_to_p50_ratio" in p["thresholds"]:
+            # A minority of slow requests must affect p95 without moving the median.
+            changes = []
+            remaining = len(baseline) // 20 + 1
+            for cid in cases:
+                slow = min(remaining, runs)
+                if slow:
+                    changes.append({"case_id": cid, "runs": list(range(slow)), "latency_ms": 1e12})
+                    remaining -= slow
+            run("tail_spread", {"case_overrides": changes}, {"latency_stability"})
         # A bounded universal high latency tests reachable absolute/relative limits.
         expected=set()
         bm=metrics(baseline)

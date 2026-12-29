@@ -24,7 +24,7 @@ def percentile(values, pct):
     return ordered[math.ceil(len(ordered) * pct / 100) - 1]
 
 
-def metrics(samples):
+def metrics(samples, *, p99_floor=100):
     n = len(samples)
     if not n:
         raise PolicyError("No execution samples")
@@ -37,7 +37,7 @@ def metrics(samples):
             # Include failed/timeout attempts; unlike legacy, no success-only tail.
             "p50_ms": percentile([s["latency_ms"] for s in samples], 50),
             "p95_ms": percentile([s["latency_ms"] for s in samples], 95) if n >= 20 else None,
-            "p99_ms": percentile([s["latency_ms"] for s in samples], 99) if n >= 100 else None,
+            "p99_ms": percentile([s["latency_ms"] for s in samples], 99) if n >= max(100, p99_floor) else None,
             "cost_samples": measured,
             "cost_sources": dict(Counter(s["cost_source"] for s in samples)),
             "cost_per_1k_usd": 1000 * sum(costs) / n if measured == n else None,
@@ -62,8 +62,12 @@ def _limit(name, value, limit, lower=False):
                  f"{value:.6g} {'>=' if lower else '<='} {limit:.6g} required")
 
 
+def policy_metrics(p, samples):
+    return metrics(samples, p99_floor=p.get("sampling", {}).get("min_samples_for_p99", 100))
+
+
 def absolute_gates(p, samples):
-    m = metrics(samples)
+    m = policy_metrics(p, samples)
     t = p["thresholds"]
     gates = [_limit("quality", m["pass_rate"], t["min_pass_rate"], lower=True),
              _limit("error_rate", m["error_rate"], t["max_error_rate"])]
@@ -71,11 +75,24 @@ def absolute_gates(p, samples):
     failed = sorted({s["case_id"] for s in samples if s["case_id"] in critical and not s["passed"]})
     gates.append(_gate("critical_cases", not failed, "All critical samples passed" if not failed else
                        "Failed critical cases: " + ", ".join(failed)))
+    if "max_p95_to_p50_ratio" in t:
+        ratio = m["p95_ms"] / m["p50_ms"] if m["p95_ms"] is not None and m["p50_ms"] else None
+        gates.append(_limit("latency_stability", ratio, t["max_p95_to_p50_ratio"]))
+    protected = {c["id"] for c in p["cases"] if "allowed_fields" in c.get("response_contract", {})}
+    if protected:
+        rows = [s for s in samples if s["case_id"] in protected]
+        valid = sum(s.get("response_shape") == "passed" for s in rows)
+        gates.append(_gate("response_contract", bool(rows) and valid == len(rows),
+                           f"{valid}/{len(rows)} protected responses have allowed fields"))
     for conf, metric, name in [("max_p95_ms", "p95_ms", "p95_latency"),
                                 ("max_p99_ms", "p99_ms", "p99_latency"),
                                 ("max_cost_per_1k_usd", "cost_per_1k_usd", "inference_cost")]:
         if conf in t:
             gates.append(_limit(name, m[metric], t[conf]))
+    for g in gates:
+        if g["name"] == "inference_cost" and not g["passed"]:
+            g["reason_code"] = ("cost_measurement_missing" if m["cost_per_1k_usd"] is None
+                                else "cost_budget_exceeded")
     from .agent_contract import gate as agent_gate
     agent = agent_gate(p, samples)
     if agent is not None:
@@ -105,7 +122,12 @@ def _check_baseline_samples(samples, p):
         number(s["latency_ms"], "sample latency")
         number(s["attempts"], "sample attempts", 1, 4, True)
         if s["cost_usd"] is not None:
-            number(s["cost_usd"], "sample cost")
+            number(s["cost_usd"], "sample cost", high=4e12)
+            spec = p["target"].get("cost")
+            if spec and spec.get("per_attempt"):
+                from .attempt_evidence import verify_total
+                verify_total(s, spec)
+                continue
             if s["attempts"] != 1 or s["error"]:
                 raise PolicyError("Invalid baseline: unknown retry or failed attempt cost")
             if s["cost_source"] not in {"reported", "estimated_from_reported_tokens"}:
@@ -115,7 +137,7 @@ def _check_baseline_samples(samples, p):
     return samples
 
 
-def validated_baseline(path, p, revision, expected_sha=None, expected_revision=None):
+def validated_baseline(path, p, revision, expected_sha=None, expected_revision=None, *, advisory=False):
     raw = read_bytes(path)
     actual_sha = hashlib.sha256(raw).hexdigest()
     if expected_sha and expected_sha != actual_sha:
@@ -128,7 +150,12 @@ def validated_baseline(path, p, revision, expected_sha=None, expected_revision=N
         raise PolicyError("Baseline schema/mode incompatible")
     if b["integrity_sha256"] != digest({k: v for k, v in b.items() if k != "integrity_sha256"}):
         raise PolicyError("Baseline integrity check failed")
-    if b["role"] not in ("baseline", "candidate") or b["status"] != "PASS":
+    rejected_capture = (advisory and b["role"] == "baseline" and b["status"] == "BLOCK"
+                        and b.get("baseline_status", "rejected") == "rejected")
+    if b.get("policy_mode", "strict") != "strict" or (not rejected_capture and
+            b.get("baseline_status", "approved") not in ("approved", "not_required")):
+        raise PolicyError("Advisory or ineligible evidence cannot serve as a baseline")
+    if b["role"] not in ("baseline", "candidate") or (b["status"] != "PASS" and not rejected_capture):
         raise PolicyError("Baseline must be a previously passing live HTTP report")
     if b["workload_sha256"] != workload_digest(p) or b["service"] != p["service"] or b["environment"] != p["environment"]:
         raise PolicyError("Baseline workload/service/environment does not match candidate")
@@ -147,6 +174,12 @@ def validated_baseline(path, p, revision, expected_sha=None, expected_revision=N
         from .deployment_manifest import verify_record
         verify_record(b["deployment_manifest"], old_revision)
     gates = b["gates"]
+    if rejected_capture:
+        # Only calibration can inspect a matching failed capture. No comparison or authority.
+        _check_baseline_samples(b["samples"], p)
+        if not isinstance(gates, list) or not any(isinstance(g, dict) and g.get("passed") is False for g in gates):
+            raise PolicyError("Missing evidence of the rejected baseline")
+        return None, actual_sha
     if not isinstance(gates, list) or not gates or any(not isinstance(g, dict) or g.get("passed") is not True for g in gates):
         raise PolicyError("Baseline missing passing gate evidence")
     expected_names = {g["name"] for g in absolute_gates(p, _check_baseline_samples(b["samples"], p))}
@@ -165,8 +198,8 @@ def contract_digest(p):
 
 
 def relative_gates(p, samples, base):
-    old = metrics(base["samples"])
-    new = metrics(samples)
+    old = policy_metrics(p, base["samples"])
+    new = policy_metrics(p, samples)
     gates = []
     comparison = p["comparison"]
     for key, metric in (("max_p95_increase_pct", "p95_ms"), ("max_p99_increase_pct", "p99_ms"),
@@ -181,6 +214,10 @@ def relative_gates(p, samples, base):
             gates.append(_gate(name, b == 0, "Zero baseline: any positive increase blocks"))
         else:
             gates.append(_limit(name, 100 * (b - a) / a, comparison[key]))
+    for g in gates:
+        if g["name"] == "baseline:cost_per_1k_usd" and not g["passed"]:
+            g["reason_code"] = ("cost_measurement_missing" if None in
+                                (old["cost_per_1k_usd"], new["cost_per_1k_usd"]) else "cost_budget_exceeded")
     if "max_pass_rate_drop_pp" in comparison:
         gates.append(_limit("baseline:pass_rate_drop_pp", 100 * (old["pass_rate"] - new["pass_rate"]),
                             comparison["max_pass_rate_drop_pp"]))
@@ -241,6 +278,10 @@ def verify_drill(drill, s, nonce, evidence):
         detail.append("independent evidence missing or invalid")
     gate = _gate("resilience:" + drill["id"], not detail,
                  "; ".join(detail) if detail else "correlated primary fault and subsequent fallback success observed")
+    if "drill cost measurement unavailable" in detail:
+        gate["reason_code"] = "cost_measurement_missing"
+    elif "drill cost limit exceeded" in detail:
+        gate["reason_code"] = "cost_budget_exceeded"
     return gate
 
 
@@ -295,10 +336,13 @@ def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, b
             raise PolicyError("Policy qualification BLOCKED before live HTTP; run qualify for the diagnostic report")
     elif challenge_suite:
         raise PolicyError("Pin qualification.suite_sha256 in policy before using --challenge-suite")
+    advisory = p.get("policy_mode") == "advisory-calibration"
+    if advisory and capture_baseline:
+        raise PolicyError("Advisory mode cannot capture a trusted baseline")
     scheduled = preflight(p)
     if capture_baseline and (baseline_path or baseline_sha or baseline_revision):
         raise PolicyError("Baseline capture cannot compare an earlier baseline")
-    if not capture_baseline and p["comparison"] and not baseline_path:
+    if not advisory and not capture_baseline and p["comparison"] and not baseline_path:
         raise PolicyError("Comparison thresholds require --baseline (or explicit --capture-baseline)")
     if baseline_path and not p["comparison"]:
         raise PolicyError("Baseline supplied, but no comparison thresholds configured")
@@ -311,7 +355,7 @@ def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, b
         external_gate = evaluate_external(external, p, revision)
     elif external is not None:
         raise PolicyError("External evidence supplied but not configured in policy")
-    base, base_sha = (validated_baseline(baseline_path, p, revision, baseline_sha, baseline_revision)
+    base, base_sha = (validated_baseline(baseline_path, p, revision, baseline_sha, baseline_revision, advisory=advisory)
                       if baseline_path else (None, None))
     tasks = [(c, i) for c in p["cases"] for i in range(p["sampling"]["runs_per_case"])]
     started = time.time()
@@ -337,11 +381,35 @@ def _check_release_impl(p, revision, *, baseline_path=None, baseline_sha=None, b
               "environment": p["environment"], "revision": revision, "role": "baseline" if capture_baseline else "candidate",
               "workload_sha256": workload_digest(p), "policy_sha256": digest(p), "contract_sha256": contract_digest(p),
               "created_epoch": started, "duration_s": time.time() - started,
-              "planned_samples": scheduled, "metrics": metrics(samples),
+              "planned_samples": scheduled, "metrics": policy_metrics(p, samples),
               "case_pass_rates": per_case(samples), "samples": samples, "gates": gates,
               "drills": drill_results, "baseline_revision": base["revision"] if base else None,
               "baseline_file_sha256": base_sha,
               "status": "PASS" if all(g["passed"] for g in gates) else "BLOCK"}
+    from .attempt_evidence import summary as summarize_attempts
+    result["policy_mode"] = p.get("policy_mode", "strict")
+    if capture_baseline:
+        baseline_status = "approved" if result["status"] == "PASS" else "rejected"
+    elif base is not None:
+        baseline_status = "approved"
+    elif baseline_path:
+        baseline_status = "rejected"
+    else:
+        baseline_status = "missing" if p["comparison"] else "not_required"
+    result["baseline_status"] = baseline_status
+    result["comparison_mode"] = ("capture" if capture_baseline else
+                                 "full_relative" if base is not None else "absolute_only")
+    result["diagnostics"] = summarize_attempts(samples)
+    if drill_results:
+        result["drill_diagnostics"] = summarize_attempts(drill_results)
+    if baseline_status in ("rejected", "missing"):
+        result["diagnostics"]["ineligible_reason"] = "baseline_" + baseline_status
+    if "max_p95_to_p50_ratio" in p["thresholds"]:
+        result["diagnostics"]["latency_stability"] = next(
+            g["detail"] for g in gates if g["name"] == "latency_stability")
+    if advisory:
+        result["evaluated_gates_status"] = result["status"]
+        result["status"] = "ADVISORY"
     if manifest is not None:
         result["deployment_manifest"] = manifest
     if base is not None and (manifest is not None or "deployment_manifest" in base):

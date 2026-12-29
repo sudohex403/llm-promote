@@ -8,7 +8,9 @@
 
 **One Python package. One YAML policy. One release decision.** No mandatory model SDK, hosted dashboard, database, agent, or paid evaluator. The runtime uses PyYAML and the Python standard library.
 
-> **Status:** v0.18.1 is experimental. A passing check means the configured tests passed; it is not proof of production safety or correctness for every input.
+> **Status:** v0.19.0 is experimental. A passing check means the configured tests passed; it is not proof of production safety or correctness for every input.
+
+New in this source tree, [response contracts and release diagnostics](docs/RELIABILITY.md) can reject an unexpected field even if the answer is correct. Cost reporting can include measured retries. Use `--advisory` to inspect a staging run without authorizing promotion.
 
 ## Try it in five minutes — no API key required
 
@@ -39,7 +41,7 @@ llm-promote release-benchmark --out synthetic-benchmark.json
 | **Latency and errors** | p50/p95/p99, retry-inclusive request time, error rates, and configured limits. |
 | **Cost** | Application-reported cost or explicitly labeled token-based estimates, with limits and regression checks. Missing required evidence blocks rather than counting as zero. |
 | **Resilience** | Optional controlled HTTP 429/503 fault drills with observed fallback behavior. |
-| **Release decision** | Exit code `0` for pass, `1` for block, `2` for configuration/evidence/execution error; JSON and Markdown reports. |
+| **Release decision** | Exit code `0` for pass, `1` for block or advisory, `2` for configuration/evidence/execution error; JSON and Markdown reports. |
 
 All checks are only as meaningful as the workloads, assertions, measurements, and thresholds you configure.
 

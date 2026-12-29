@@ -12,7 +12,8 @@ import time
 
 from .release_engine import absolute_gates, contract_digest, relative_gates, verify_drill
 from .release_evidence import evaluate_external
-from .release_http import check_assertions, measure_cost
+from .release_http import measure_cost
+from .response_contract import evaluate as evaluate_response
 from .release_policy import (PolicyError, digest, identifier, json_load, mapping, number,
                              read_bytes, sample_budget, text, workload_digest)
 
@@ -29,12 +30,18 @@ def _sample(policy, case, idx, fixture, *, drill=False):
     attempts = number(fixture.get("attempts", 1), "fixture attempts", 1,
                       1 if drill else policy["target"]["max_retries"] + 1, True)
     error = not 200 <= status < 300 or "response" not in fixture
-    reasons = ["synthetic HTTP or response failure"] if error else check_assertions(fixture["response"], case["assertions"])
-    cost, source = ((None, "unavailable") if error or attempts != 1
-                    else measure_cost(fixture["response"], policy["target"].get("cost")))
+    reasons = ["synthetic HTTP or response failure"] if error else evaluate_response(fixture["response"], case)
+    spec = policy["target"].get("cost")
+    # A single error envelope can carry usage. A final fixture alone never prices retries.
+    can_price = not error or (spec and spec.get("per_attempt") and "response" in fixture)
+    cost, source = (measure_cost(fixture["response"], spec) if attempts == 1 and can_price
+                    else (None, "unavailable"))
     sample = {"case_id": case["id"], "run": idx, "passed": not reasons, "error": error,
             "status_code": status, "attempts": attempts, "latency_ms": latency,
             "cost_usd": cost, "cost_source": source, "reasons": reasons}
+    if "allowed_fields" in case.get("response_contract", {}):
+        sample["response_shape"] = ("unavailable" if error else
+                                    "failed" if "unexpected_response_shape" in reasons else "passed")
     if "agent_contract" in case:
         from .agent_contract import evaluate
         sample["agent_evidence"] = evaluate(fixture.get("response"), case["agent_contract"], unavailable=error or attempts != 1)
@@ -47,7 +54,9 @@ def _expected_names(policy):
     challenge_names = {"quality", "error_rate"}
     if any(c["critical"] for c in policy["cases"]):
         challenge_names.add("critical_cases")
-    thresholds = {"max_p95_ms": "p95_latency", "max_p99_ms": "p99_latency",
+    if any("allowed_fields" in c.get("response_contract", {}) for c in policy["cases"]):
+        challenge_names.add("response_contract")
+    thresholds = {"max_p95_to_p50_ratio": "latency_stability", "max_p95_ms": "p95_latency", "max_p99_ms": "p99_latency",
                   "max_cost_per_1k_usd": "inference_cost"}
     comparison = {"max_p95_increase_pct": "baseline:p95_ms", "max_p99_increase_pct": "baseline:p99_ms",
                   "max_cost_increase_pct": "baseline:cost_per_1k_usd", "max_attempts_increase_pct": "baseline:attempts",
@@ -214,6 +223,9 @@ def qualify_policy(policy, suite_path):
         blocked = {k for k,v in outcomes.items() if not v}
         # An unrelated gate's rejection cannot satisfy a targeted expectation.
         caught = names <= blocked
+        if "response_contract" in names:
+            # A failed connection cannot prove that an extra response field is rejected.
+            caught = caught and any(s.get("response_shape") == "failed" for s in samples)
         if caught:
             covered.update(names)
             if "critical_cases" in names:

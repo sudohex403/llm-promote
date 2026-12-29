@@ -107,6 +107,7 @@ def add_commands(sub):
     x.add_argument("--baseline-sha256")
     x.add_argument("--baseline-revision")
     x.add_argument("--capture-baseline", action="store_true")
+    x.add_argument("--advisory", action="store_true", help="Calibration only, always exits nonzero")
     x.add_argument("--eval-report")
     x.add_argument("--deployment-manifest", help="Optional caller-declared component fingerprints for this revision")
     x.add_argument("--challenge-suite", help="Pinned offline negative-control suite; qualification precedes live requests")
@@ -160,10 +161,32 @@ def to_markdown(report):
     if "execution_budget" in report:
         e = report["execution_budget"]
         lines.insert(4, f"Execution budget: at most {e['planned_max_http_requests']} gate-originated HTTP requests; limits: {e['limits']}")
+    if "diagnostics" in report:
+        diag = report["diagnostics"]
+        usage = diag["usage_coverage"]
+        lines.insert(4, f"Baseline {report['baseline_status']} / {report['comparison_mode']}. "
+                     f"HTTP attempts with costs {usage['measured_attempts']}/{usage['http_attempts']}. "
+                     f"Response formats {diag['parse_counts']}")
+        if report["status"] == "ADVISORY":
+            lines.insert(4, f"Calibration only. Evaluated gates {report['evaluated_gates_status']}. No promotion.")
+        if (report["baseline_status"] in ("missing", "rejected") or
+                usage["measured_attempts"] < usage["http_attempts"]):
+            lines.insert(4, "Check baseline eligibility and cost coverage. Missing cost is unknown.")
     # Report only safe identifiers and generated details, not server response bodies.
     for g in report["gates"]:
         detail = g["detail"].replace("|", "\\|").replace("\n", " ")
+        if "reason_code" in g:
+            detail += " (" + g["reason_code"] + ")"
         lines.append(f"| {g['name']} | {'PASS' if g['passed'] else 'BLOCK'} | {detail} |")
+    if "diagnostics" in report:
+        lines.extend(["", "## Case diagnostics", "",
+                      "| Case | Assertions passed | Formats by HTTP attempt | Attempts with cost |",
+                      "| --- | ---: | --- | ---: |"])
+        for case, data in sorted(report["diagnostics"]["cases"].items()):
+            cov = data["usage_coverage"]
+            formats = ", ".join(f"{name} {n}" for name, n in sorted(data["parse_counts"].items()))
+            lines.append(f"| {case} | {data['assertion_counts'].get('passed', 0)} | {formats} | "
+                         f"{cov['measured_attempts']}/{cov['http_attempts']} |")
     if report.get("failure_diagnostics_summary"):
         lines.extend(["", "## Failed application HTTP attempts (diagnostic only)",
                       "Includes failed retries, even when the final sample succeeded. Reported categories are application claims, not verified root causes.",
@@ -332,6 +355,8 @@ def run_command(args):
             print(f"Bound {len(obj['tests'])} caller-provided test results; not an independent attestation.")
             return 0
         if args.command == "release-check":
+            if args.advisory:
+                policy["policy_mode"] = "advisory-calibration"
             out = Path(args.out)
             if any((out / fname).exists() for fname in ("report.json", "report.md", "response-evidence.json", "response-evidence.md")):
                 raise PolicyError("Output report already exists; choose a fresh directory")

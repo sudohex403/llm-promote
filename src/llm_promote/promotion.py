@@ -92,6 +92,8 @@ def validate_intent(intent):
 
 
 def make_intent(policy, manifest, *, destination, deployment_id, baseline_sha):
+    if policy.get("policy_mode", "strict") != "strict":
+        raise PolicyError("Advisory policy cannot authorize promotion")
     # Mandatory baseline comparison and immutable artifact declaration.
     if not policy["comparison"]:
         raise PolicyError("Promotion intent requires baseline comparison thresholds")
@@ -125,6 +127,10 @@ def _validate_report(report, intent, now):
                 "planned_samples", "metrics", "deployment_manifest", "integrity_sha256"}
     mapping(report, "candidate report", required=required)
     _v1(report, "candidate report")
+    if (report.get("policy_mode", "strict") != "strict" or
+            report.get("comparison_mode", "full_relative") != "full_relative" or
+            report.get("baseline_status", "approved") != "approved"):
+        raise PromotionBlocked("Promotion requires strict relative comparison with an approved baseline")
     if report["mode"] != "live_http" or report["role"] != "candidate" or report["status"] != "PASS":
         raise PromotionBlocked("Only a passing candidate live-HTTP report can authorize promotion")
     integrity = _sha(report["integrity_sha256"], "report integrity")
