@@ -1,0 +1,132 @@
+{
+  "schema_version": 1,
+  "controls": {
+    "cases": {
+      "warranty": {
+        "status_code": 200,
+        "latency_ms": 100,
+        "response": {
+          "answer": "12 months",
+          "citation": "warranty",
+          "usage": {
+            "input": 40,
+            "output": 6
+          }
+        }
+      }
+    }
+  },
+  "challenges": [
+    {
+      "id": "wrong-value",
+      "expect_block": [
+        "quality",
+        "critical_cases",
+        "baseline:pass_rate_drop_pp",
+        "baseline:case:warranty"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "warranty",
+          "runs": "all",
+          "response": {
+            "answer": "INVALID",
+            "citation": "warranty",
+            "usage": {
+              "input": 40,
+              "output": 6
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "extra-claim",
+      "expect_block": [
+        "response_contract"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "warranty",
+          "runs": [
+            0
+          ],
+          "response": {
+            "answer": "12 months",
+            "citation": "warranty",
+            "usage": {
+              "input": 40,
+              "output": 6
+            },
+            "extra": "unreviewed statement"
+          }
+        }
+      ]
+    },
+    {
+      "id": "http-error",
+      "expect_block": [
+        "error_rate"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "warranty",
+          "runs": "all",
+          "status_code": 503,
+          "response": {}
+        }
+      ]
+    },
+    {
+      "id": "slow",
+      "expect_block": [
+        "p95_latency",
+        "baseline:p95_ms"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "warranty",
+          "runs": "all",
+          "latency_ms": 7000
+        }
+      ]
+    },
+    {
+      "id": "unstable",
+      "expect_block": [
+        "latency_stability"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "warranty",
+          "runs": [
+            0,
+            1
+          ],
+          "latency_ms": 1000
+        }
+      ]
+    },
+    {
+      "id": "expensive",
+      "expect_block": [
+        "inference_cost",
+        "baseline:cost_per_1k_usd"
+      ],
+      "case_overrides": [
+        {
+          "case_id": "warranty",
+          "runs": "all",
+          "response": {
+            "answer": "12 months",
+            "citation": "warranty",
+            "usage": {
+              "input": 15000,
+              "output": 5000
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

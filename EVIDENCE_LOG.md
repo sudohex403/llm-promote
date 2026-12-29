@@ -40,3 +40,9 @@ Maintainer-reported evidence (not an external evaluation):
 - [PyPI](https://pypi.org/project/llm-promote/0.17.0/) · [Release source](https://github.com/sudohex403/llm-promote/tree/v0.17.0)
 
 No independent evaluation, upstream adoption, production usage or measurable external benefit is documented at this milestone. Maintain the external adoption table separately; do not count maintainer installs, invited tests or download volume as adoption.
+
+## 2026-12-28 — 0.19.0 development review
+
+Pre-change evidence remains tied to `c6c3dad1935db195cc9750fb91cb92ec4638ef77`. In a separate AI-assisted offline replay, explicit field allowlists blocked 96 previously missed extra-field probes. The same policy replay blocked 1,728 primary defective fixtures and passed 384 healthy controls. These were known controls used during development.
+
+The Ohio replay reproduced all 96 recorded condition decisions using archived latency. Recovering usage increased the number of calls with cost estimates from 1,251 to 1,680 of 1,680. Approved baselines increased from 7 to 8 of 16. Separately allowing one complete JSON fence increased eligibility to 10 of 16. All 27 wrong wrapped values still failed their assertions. The eligible changed-prompt trials contained zero intended INVALID outputs. No new provider requests, billing verification, independent validation, tagged release or production adoption are claimed. Record a fresh study under its actual reviewed revision.

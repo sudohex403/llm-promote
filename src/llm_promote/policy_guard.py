@@ -101,8 +101,8 @@ def compare_policies(old, new):
     limits("comparison", old["comparison"], new["comparison"])
     limits("execution", old.get("execution", {}), new.get("execution", {}))
     limits("sampling", {k:v for k,v in old["sampling"].items() if k!="concurrency"},
-           {k:v for k,v in new["sampling"].items() if k!="concurrency"}, {"runs_per_case", "min_samples"})
-    other("sampling", old["sampling"], new["sampling"], {"runs_per_case", "min_samples"})
+           {k:v for k,v in new["sampling"].items() if k!="concurrency"}, {"runs_per_case", "min_samples", "min_samples_for_p99"})
+    other("sampling", old["sampling"], new["sampling"], {"runs_per_case", "min_samples", "min_samples_for_p99"})
 
     a, b = old["target"], new["target"]
     if a["allow_insecure_http"] != b["allow_insecure_http"]:
@@ -220,6 +220,8 @@ def strict_doctor(p, *, capture_baseline=False, baseline=None, baseline_sha=None
     def issue(code,detail):
         issues.append({"code":code,"detail":detail})
     scheduled=sample_budget(p)
+    if p.get("policy_mode", "strict") != "strict":
+        issue("advisory_policy", "Calibration cannot authorize a release")
     if not any(c["critical"] for c in p["cases"]):
         issue("no_critical_case","Declare at least one critical business test")
     for c in p["cases"]:

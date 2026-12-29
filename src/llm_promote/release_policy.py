@@ -231,10 +231,12 @@ def validate_policy(raw):
     digest(raw)
     p = json.loads(json.dumps(raw, allow_nan=False))
     mapping(p, "policy", {"schema_version", "service", "environment", "target", "sampling",
-                          "cases", "thresholds", "comparison", "external_eval", "resilience", "qualification", "execution"},
+                          "cases", "thresholds", "comparison", "external_eval", "resilience", "qualification", "execution", "policy_mode"},
             {"schema_version", "service", "environment", "target", "cases", "thresholds"})
     if type(p["schema_version"]) is not int or p["schema_version"] != 1:
         raise PolicyError("Unsupported release policy schema_version")
+    if p.get("policy_mode", "strict") not in ("strict", "advisory-calibration"):
+        raise PolicyError("Unsupported policy_mode")
     identifier(p["service"], "service")
     identifier(p["environment"], "environment")
     t = mapping(p["target"], "target", {"url", "method", "headers_env", "timeout_s",
@@ -252,10 +254,13 @@ def validate_policy(raw):
         validate_diagnostics(t["error_diagnostics"])
     if "cost" in t:
         cost = mapping(t["cost"], "target.cost", {"usd_pointer", "input_tokens_pointer",
-                     "output_tokens_pointer", "input_usd_per_1k", "output_usd_per_1k"})
-        if set(cost) == {"usd_pointer"}:
+                     "output_tokens_pointer", "input_usd_per_1k", "output_usd_per_1k", "per_attempt"})
+        if "per_attempt" in cost:
+            boolean(cost["per_attempt"], "per_attempt")
+        fields = set(cost) - {"per_attempt"}
+        if fields == {"usd_pointer"}:
             pointer(cost["usd_pointer"], "usd_pointer")
-        elif set(cost) == {"input_tokens_pointer", "output_tokens_pointer", "input_usd_per_1k", "output_usd_per_1k"}:
+        elif fields == {"input_tokens_pointer", "output_tokens_pointer", "input_usd_per_1k", "output_usd_per_1k"}:
             for key in ("input_tokens_pointer", "output_tokens_pointer"):
                 pointer(cost[key], key)
             for key in ("input_usd_per_1k", "output_usd_per_1k"):
@@ -263,7 +268,9 @@ def validate_policy(raw):
         else:
             raise PolicyError("cost requires a USD pointer OR two token pointers and both prices")
     sampling = mapping(p.setdefault("sampling", {}), "sampling",
-                       {"runs_per_case", "concurrency", "min_samples"})
+                       {"runs_per_case", "concurrency", "min_samples", "min_samples_for_p99"})
+    if "min_samples_for_p99" in sampling:
+        number(sampling["min_samples_for_p99"], "min_samples_for_p99", 100, 2000, True)
     number(sampling.setdefault("runs_per_case", 1), "runs_per_case", 1, 1000, True)
     number(sampling.setdefault("concurrency", 1), "concurrency", 1, 32, True)
     number(sampling.setdefault("min_samples", 20), "min_samples", 1, 2000, True)
@@ -272,7 +279,7 @@ def validate_policy(raw):
         raise PolicyError("cases must be a nonempty list, max 500")
     ids = set()
     for case in cases:
-        mapping(case, "case", {"id", "body", "assertions", "critical", "agent_contract"}, {"id", "assertions"})
+        mapping(case, "case", {"id", "body", "assertions", "critical", "agent_contract", "response_contract"}, {"id", "assertions"})
         k = identifier(case["id"], "case.id")
         if k in ids:
             raise PolicyError("Duplicate case id")
@@ -285,6 +292,9 @@ def validate_policy(raw):
         if len(json.dumps(case.get("body")).encode()) > 1024 * 1024:
             raise PolicyError("Case body exceeds 1 MiB")
         _assertions(case["assertions"], k)
+        if "response_contract" in case:
+            from .response_contract import validate_contract as validate_response
+            validate_response(case["response_contract"], case["assertions"])
         if "agent_contract" in case:
             from .agent_contract import validate_contract
             validate_contract(case["agent_contract"])
@@ -293,12 +303,14 @@ def validate_policy(raw):
         raise PolicyError("Maximum sample budget is 2000 per release check")
     thresholds = mapping(p["thresholds"], "thresholds",
                          {"min_pass_rate", "max_error_rate", "max_p95_ms", "max_p99_ms",
-                          "max_cost_per_1k_usd"}, {"min_pass_rate", "max_error_rate"})
+                          "max_cost_per_1k_usd", "max_p95_to_p50_ratio"}, {"min_pass_rate", "max_error_rate"})
     number(thresholds["min_pass_rate"], "min_pass_rate", .000001, 1)
     number(thresholds["max_error_rate"], "max_error_rate", 0, .999999)
     for k in ("max_p95_ms", "max_p99_ms", "max_cost_per_1k_usd"):
         if k in thresholds:
             number(thresholds[k], k, 0 if "cost" in k else .001)
+    if "max_p95_to_p50_ratio" in thresholds:
+        number(thresholds["max_p95_to_p50_ratio"], "max_p95_to_p50_ratio", 1, 10000)
     if not ({"max_p95_ms", "max_p99_ms"} & set(thresholds)):
         raise PolicyError("Declare at least one tail latency limit")
     if "max_cost_per_1k_usd" in thresholds and "cost" not in t:
@@ -397,7 +409,7 @@ def planned_http_requests(p):
 def sample_budget(p):
     scheduled = len(p["cases"]) * p["sampling"]["runs_per_case"]
     required = max(p["sampling"]["min_samples"],
-                   100 if ("max_p99_ms" in p["thresholds"] or "max_p99_increase_pct" in p["comparison"]) else 20,
+                   p["sampling"].get("min_samples_for_p99", 100) if ("max_p99_ms" in p["thresholds"] or "max_p99_increase_pct" in p["comparison"]) else 20,
                    20 if "max_p95_increase_pct" in p["comparison"] else 1)
     if scheduled < required:
         raise PolicyError(f"Insufficient scheduled samples: {scheduled}; need at least {required} for configured gates")

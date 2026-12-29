@@ -1,0 +1,51 @@
+schema_version: 1
+service: warranty-example
+environment: local
+target:
+  url: http://127.0.0.1:8080/answer
+  max_retries: 1
+  cost:
+    per_attempt: true
+    input_tokens_pointer: /usage/input
+    output_tokens_pointer: /usage/output
+    # Synthetic rates for this example only
+    input_usd_per_1k: 0.001
+    output_usd_per_1k: 0.002
+  error_diagnostics:
+    code_pointer: /error
+    code_map:
+      invalid_model_json: adapter_decode_error
+      fenced_model_json: adapter_fenced_json
+    correlation_id_pointer: /trace
+sampling:
+  runs_per_case: 20
+cases:
+  - id: warranty
+    body: {question: "How long is the warranty?"}
+    critical: true
+    assertions:
+      equals_any:
+        /answer: ["12 months", "12 months."]
+      equals:
+        /citation: warranty
+    response_contract:
+      allowed_fields: [/answer, /citation, /usage/input, /usage/output]
+      allow_fenced_json: false
+      normalize:
+        /answer: [trim, lowercase]
+thresholds:
+  min_pass_rate: 0.95
+  max_error_rate: 0.05
+  max_p95_ms: 5000
+  max_p95_to_p50_ratio: 5
+  max_cost_per_1k_usd: 1
+comparison:
+  max_pass_rate_drop_pp: 5
+  max_case_drop_pp: 5
+  max_p95_increase_pct: 50
+  max_cost_increase_pct: 50
+execution:
+  max_http_requests: 40
+  max_duration_s: 120
+qualification:
+  suite_sha256: 541545705bf86ba46685e38d55d1c704fae6f178efe527ef1b30ae716d3fb1bb

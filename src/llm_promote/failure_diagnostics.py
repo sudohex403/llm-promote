@@ -11,7 +11,8 @@ from .release_policy import PolicyError, json_load, lookup, mapping, pointer, te
 # Only these normalized categories can be emitted from application-reported codes.
 CATEGORIES = frozenset({"authentication", "authorization", "throttling", "timeout",
                         "unavailable", "invalid_request", "invalid_response",
-                        "model_error", "quota_exceeded", "dependency_error"})
+                        "model_error", "quota_exceeded", "dependency_error", "schema",
+                        "adapter_fenced_json", "adapter_decode_error", "bridge_502", "injected_503"})
 MAX_ERROR_BODY = 16 * 1024
 
 
